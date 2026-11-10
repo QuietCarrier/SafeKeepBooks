@@ -1,0 +1,31 @@
+# Lima instance for Logic Ethos ERP on macOS.
+# vmType vz uses Apple Virtualization.framework (macOS 13+), not Docker Desktop.
+# Replace __ROOTFS_TAR__ before `limactl create`. The tar is a flattened
+# userspace; Lima still supplies the kernel. Data is the VM disk (/data), and
+# logical bench backups are copied to the host mount below.
+vmType: vz
+arch: null
+cpus: 2
+memory: 4GiB
+disk: 40GiB
+mountType: virtiofs
+rosetta:
+  enabled: false
+images:
+  - location: "__ROOTFS_TAR__"
+    arch: "x86_64"
+mounts:
+  - location: "~/Library/Application Support/Logic Ethos ERP/backups"
+    destination: /export
+    writable: true
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      mkdir -p /data /export
+      chown -R 1000:0 /data || true
+containerd:
+  system: false
+  user: false
+firmware:
+  legacyBIOS: false

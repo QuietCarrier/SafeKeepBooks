@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'" />
+  <title>Logic Ethos ERP</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="bar" role="status" aria-live="polite">
+    <div class="brand">
+      <span id="backend-dot" class="dot dot-starting" aria-hidden="true"></span>
+      <div>
+        <div class="brand-line">
+          <span id="backend-label" class="backend">Starting</span>
+          <span id="product-name" class="product">Logic Ethos ERP</span>
+        </div>
+        <div id="tagline" class="tagline">Accounts, stock and operations for UK businesses</div>
+      </div>
+    </div>
+    <div class="backup">
+      <div class="backup-copy">
+        <div class="backup-line">
+          <span class="kicker" id="provider-label">This computer</span>
+          <span id="backup-when">Last backup never</span>
+        </div>
+        <div id="backup-absolute" class="absolute">—</div>
+      </div>
+      <span id="health-pill" class="pill pill-red">No backup yet</span>
+      <button id="backup-button" type="button">Back up now</button>
+    </div>
+  </header>
+  <main id="content">
+    <section id="stage">
+      <div id="progress" class="card" hidden>
+        <p class="eyebrow" id="progress-kicker">Logic Ethos</p>
+        <h1 id="progress-title">Starting the database</h1>
+        <p id="progress-body" class="lede"></p>
+        <div class="barber" aria-hidden="true"></div>
+      </div>
+      <form id="setup" class="card" hidden>
+        <p class="eyebrow">Logic Ethos Ltd</p>
+        <h1>Create the administrator</h1>
+        <p class="lede">This account lives on this computer. Logic Ethos does not receive a copy of your books.</p>
+        <label>Your name <input id="full-name" name="fullName" autocomplete="name" required /></label>
+        <label>Email address <input id="email" name="email" type="email" autocomplete="username" required /></label>
+        <label>Password <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
+        <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
+        <p id="form-error" class="form-error" hidden></p>
+        <button id="create" type="submit">Create administrator</button>
+        <p class="fine">ERPNext will then ask for your company, financial year and chart of accounts. Choose United Kingdom when it asks. The first load takes a few minutes.</p>
+      </form>
+      <div id="error" class="card" hidden>
+        <p class="eyebrow">Needs attention</p>
+        <h1>The backend is not running</h1>
+        <p id="error-body" class="lede"></p>
+        <div class="row">
+          <button id="retry" type="button">Try again</button>
+          <button id="logs" type="button" class="ghost">Open logs</button>
+        </div>
+      </div>
+    </section>
+    <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+"use strict";
+
+const { app, BrowserWindow, Menu, ipcMain, shell, session } = require("electron");
+const fs = require("fs");
+const path = require("path");
+const { createBackupProvider } = require("./backup/provider");
+const { backendLabel } = require("./backup/health");
+const { createRuntime } = require("./runtime");
+
+const DEV_ROOT = path.resolve(__dirname, "..", "..");
+
+function inContainer() {
+  try {
+    return /docker|podman|kubepods|containerd|pod-/.test(fs.readFileSync("/proc/1/cgroup", "utf8"));
+  } catch (err) {
+    return false;
+  }
+}
+
+const softwareRendering = process.env.LOGICETHOS_NO_SANDBOX === "1" || inContainer();
+if (softwareRendering) {
+  // Nested desktops often cannot offer /dev/shm or a GPU compositor.
+  // A normal Windows, macOS or Linux session does not take this path.
+  app.commandLine.appendSwitch("no-sandbox");
+  app.commandLine.appendSwitch("disable-dev-shm-usage");
+  app.commandLine.appendSwitch("no-zygote");
+  app.commandLine.appendSwitch("disable-gpu");
+  app.commandLine.appendSwitch("disable-gpu-compositing");
+  app.disableHardwareAcceleration();
+}
+
+function loadEdition() {
+  const candidates = [
+    process.env.LOGICETHOS_EDITION,
+    path.join(process.resourcesPath || "", "edition.json"),
+    path.join(DEV_ROOT, "editions", "logic-ethos-uk.json"),
+  ].filter(Boolean);
+  const file = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!file) throw new Error("Edition manifest not found");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function loadRuntimeVersion(rootfs) {
+  try {
+    return fs.readFileSync(path.join(rootfs, "opt", "logicethos", "VERSION"), "utf8");
+  } catch (err) {
+    return "";
+  }
+}
+
+const edition = loadEdition();
+const runtime = createRuntime({
+  edition,
+  resourcesPath: process.resourcesPath || "",
+  devRoot: DEV_ROOT,
+});
+let mainWindow = null;
+let quitting = false;
+let backupInFlight = null;
+
+function versionLine() {
+  const text = runtime.rootfs ? loadRuntimeVersion(runtime.rootfs) : "";
+  const values = {};
+  for (const line of text.split("\n")) {
+    if (!line.includes("=")) continue;
+    const [key, value] = line.split("=", 2);
+    values[key.trim()] = value.trim();
+  }
+  return values;
+}
+
+async function snapshot() {
+  const state = (await runtime.readState()) || {};
+  const ports = (await runtime.readPorts()) || {};
+  const provider = createBackupProvider(edition.backup && edition.backup.provider, {
+    runtime,
+    thresholds: edition.backup,
+  });
+  const backup = await provider.getStatus();
+  let phase = state.phase || "starting";
+  let message = state.message || "";
+  if (!runtime.available()) {
+    phase = "error";
+    message = "The ERPNext runtime is not installed. Build it with scripts/build.sh, or reinstall Logic Ethos ERP.";
+  } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
+    phase = "error";
+    message = message || `The backend stopped (exit ${runtime.exitCode}).`;
+  }
+  const versions = versionLine();
+  return {
+    productName: edition.productName,
+    publisher: edition.publisher,
+    tagline: edition.tagline,
+    phase,
+    backendLabel: backendLabel(phase),
+    backendMessage: message,
+    webUrl: ports.webUrl || null,
+    siteReady: await runtime.siteReady(),
+    version: versions.erpnext || state.version || "",
+    backup,
+  };
+}
+
+function broadcast() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  snapshot().then((snap) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("snapshot", snap);
+  }).catch(() => {});
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: "#1c242b",
+    title: edition.productName,
+    autoHideMenuBar: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: !softwareRendering,
+      webviewTag: true,
+    },
+  });
+  mainWindow.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+  if (process.env.LOGICETHOS_DEVTOOLS === "1") mainWindow.webContents.openDevTools({ mode: "detach" });
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: edition.productName,
+      submenu: [
+        { role: "about" },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "File",
+      submenu: [
+        {
+          label: "Back up now",
+          click: () => { ipcMain.emit("menu-backup"); },
+        },
+        {
+          label: "Open data folder",
+          click: () => shell.openPath(runtime.dataDir || ""),
+        },
+        { type: "separator" },
+        { role: "close" },
+      ],
+    },
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "forceReload" },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+async function runBackup() {
+  if (backupInFlight) return snapshot();
+  const provider = createBackupProvider(edition.backup && edition.backup.provider, {
+    runtime,
+    thresholds: edition.backup,
+  });
+  if (!provider.describeCapabilities().available) return snapshot();
+  backupInFlight = provider.runBackup().finally(() => {
+    backupInFlight = null;
+  });
+  try {
+    await backupInFlight;
+  } catch (err) {
+    // The appliance writes lastError into the status file. Surface it via snapshot.
+  }
+  return snapshot();
+}
+
+function guardNavigation(contents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    const allowed = (portsOrigin()) || "";
+    if (allowed && url.startsWith(allowed)) return { action: "allow" };
+    shell.openExternal(url);
+    return { action: "deny" };
+  });
+  contents.on("will-navigate", (event, url) => {
+    const allowed = portsOrigin();
+    if (!allowed) return;
+    if (url.startsWith("file://")) return;
+    if (!url.startsWith(allowed)) {
+      event.preventDefault();
+      shell.openExternal(url);
+    }
+  });
+}
+
+function portsOrigin() {
+  try {
+    const ports = JSON.parse(fs.readFileSync(path.join(runtime.dataDir, "generated", "ports.json"), "utf8"));
+    return ports.webUrl || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+app.whenReady().then(() => {
+  app.setName(edition.productName);
+  const versions = versionLine();
+  app.setAboutPanelOptions({
+    applicationName: edition.productName,
+    applicationVersion: versions.erpnext || app.getVersion(),
+    copyright: `Copyright © ${new Date().getFullYear()} ${edition.publisher}. ERPNext and Frappe are GPL-3.0.`,
+  });
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === "notifications" || permission === "clipboard-sanitized-write");
+  });
+  app.on("web-contents-created", (_event, contents) => {
+    guardNavigation(contents);
+  });
+  buildMenu();
+  createWindow();
+  if (runtime.available()) runtime.start();
+  setInterval(broadcast, 1000);
+});
+
+ipcMain.handle("snapshot", () => snapshot());
+ipcMain.handle("backup", () => runBackup());
+ipcMain.handle("setup", async (_event, form) => {
+  const fullName = String((form && form.fullName) || "").trim();
+  const email = String((form && form.email) || "").trim();
+  const password = String((form && form.password) || "");
+  const confirm = String((form && form.confirm) || "");
+  if (!fullName) throw new Error("Enter your name");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address");
+  if (password.length < 8) throw new Error("Password must be at least 8 characters");
+  if (password !== confirm) throw new Error("Passwords do not match");
+  await runtime.setup({ fullName, email, password });
+  return snapshot();
+});
+ipcMain.handle("retry", async () => {
+  if (runtime.dataDir) {
+    fs.rmSync(path.join(runtime.dataDir, "setup-failed"), { force: true });
+    fs.rmSync(path.join(runtime.dataDir, "shutdown.requested"), { force: true });
+  }
+  if (!runtime.proc || runtime.exited()) runtime.start();
+  return snapshot();
+});
+ipcMain.handle("open-logs", () => {
+  const log = runtime.dataDir ? path.join(runtime.dataDir, "logs") : "";
+  if (log) return shell.openPath(log);
+  return "";
+});
+ipcMain.on("menu-backup", () => {
+  runBackup().then(broadcast);
+});
+
+app.on("before-quit", (event) => {
+  if (quitting) return;
+  event.preventDefault();
+  quitting = true;
+  runtime.stop().finally(() => app.quit());
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

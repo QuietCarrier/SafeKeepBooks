@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+agent-tools/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+desktop/resources/edition.json
+*.tar
+*.tar.zst
+.python-version

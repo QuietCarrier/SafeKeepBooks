@@ -1,0 +1,86 @@
+name: Build desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition manifest
+        default: editions/logic-ethos-uk.json
+        required: false
+      erpnext_version:
+        description: ERPNext tag override, blank to resolve latest stable or the pin
+        default: ""
+        required: false
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  rootfs:
+    name: Linux runtime rootfs
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build rootfs
+        run: |
+          set -euo pipefail
+          args=(--edition "${{ github.event.inputs.edition || 'editions/logic-ethos-uk.json' }}")
+          if [ -n "${{ github.event.inputs.erpnext_version }}" ]; then
+            args+=(--erpnext-version "${{ github.event.inputs.erpnext_version }}")
+          fi
+          ./scripts/build.sh "${args[@]}"
+      - id: ver
+        run: echo "version=$(python3 -c 'import json; print(json.load(open("build/resolved.json"))["erpnext"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logicethos-runtime
+          path: |
+            build/logicethos-runtime.tar.zst
+            build/resolved.json
+            build/VERSION
+          retention-days: 14
+
+  package:
+    name: Installer (${{ matrix.platform }})
+    needs: rootfs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: logicethos-runtime
+          path: build
+      - name: Decompress runtime on Linux
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd bubblewrap
+          zstd -d build/logicethos-runtime.tar.zst -o build/logicethos-runtime.tar
+          mkdir -p build/rootfs
+          tar -C build/rootfs -xf build/logicethos-runtime.tar
+      - name: Package
+        run: ./scripts/package.sh editions/logic-ethos-uk.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
