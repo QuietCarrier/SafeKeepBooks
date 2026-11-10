@@ -86,7 +86,7 @@ function encryptionOff(dataDir) {
 
 function booksNeedProtection(dataDir) {
   if (!dataDir || !fs.existsSync(dataDir)) return false;
-  if (fs.existsSync(path.join(dataDir, "keys", "pending-phrase")) || fs.existsSync(path.join(dataDir, "keys", "pending-quiz"))) return true;
+  if (fs.existsSync(path.join(dataDir, "keys", "pending-phrase")) || fs.existsSync(path.join(dataDir, "keys", "pending-quiz")) || fs.existsSync(path.join(dataDir, "keys", "pending-fido"))) return true;
   if (realSlots(dataDir).length) return false;
   if (encryptionOff(dataDir)) return false;
   return fs.existsSync(path.join(dataDir, "sites"))

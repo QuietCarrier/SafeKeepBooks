@@ -1006,6 +1006,14 @@ ipcMain.handle("security-phrase-confirm", async (_event, answers) => {
   noteEncryptionOn();
   return result;
 });
+ipcMain.handle("security-fido-pending", () => keyTool().fidoPending());
+ipcMain.handle("security-fido-hold", (_event, body) => keyTool().holdFido("Security key", body && body.pin));
+ipcMain.handle("security-fido-hold-soft", () => keyTool().holdSoftFido("Security key"));
+ipcMain.handle("security-fido-commit", async (_event, body) => {
+  const result = await keyTool().commitFido(body && body.password);
+  noteEncryptionOn();
+  return result;
+});
 ipcMain.handle("security-fido", async (_event, body) => {
   const result = await keyTool().enrollFido(body && body.label, body && body.pin, body && body.password);
   noteEncryptionOn();

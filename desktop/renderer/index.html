@@ -91,16 +91,15 @@
         <p id="protect-strength" class="fine">Use at least 8 characters. This is not your computer's password.</p>
       </div>
       <div id="protect-key-page" hidden>
+        <svg class="key-hero" viewBox="0 0 88 40" aria-hidden="true">
+          <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+          <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+          <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
         <p id="protect-key-note" class="fine"></p>
-        <p class="lede">Also require a password with this key?</p>
-        <div class="choices">
-          <label class="choice"><input type="radio" name="key-also" id="key-also-no" checked /> <strong>No</strong><span>The key on its own unlocks the books.</span></label>
-          <label class="choice"><input type="radio" name="key-also" id="key-also-yes" /> <strong>Yes</strong><span>The key and this password are both required. Either one alone does nothing.</span></label>
-        </div>
-        <div id="protect-key-password" hidden>
-          <label>Password for this key <input id="protect-key-pass" type="password" autocomplete="new-password" minlength="8" /></label>
-          <label>Confirm password <input id="protect-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
-        </div>
         <div id="protect-pin" hidden>
           <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
           <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the books login.</p>
@@ -115,6 +114,7 @@
       <p id="setup-protect-error" class="form-error" hidden></p>
       <div class="row">
         <button id="protect-next" type="button">Continue</button>
+        <button id="protect-skip" type="button" class="ghost" hidden>Continue without a password</button>
       </div>
     </section>
     <form id="setup-login" class="card wide" hidden>

@@ -44,7 +44,7 @@ jobs:
           printf '%s\n' \
             'Debug build. Linux x86_64 AppImage only. Windows, Mac, the .deb and the tar.zst are not in this pre-release.' \
             '' \
-            'Encryption is one choice: No encryption, Password, or Security key. No encryption warns that the books stay readable on this computer and that cloud sync will require encryption. Password and a security key each have their own next page. The 24-word recovery phrase is the page after that, and the word check is a separate page. No encryption skips both. Security settings is available after setup, from the status bar. The key tool is a bundled program. The computer does not need Python.' \
+            'Encryption is one choice: No encryption, Password, or Security key. The security key page only asks you to insert the key and touch it. The password page comes next: required if you chose Password, optional if you just enrolled a key. A password added after a key means both are required. The 24-word recovery phrase and the word check are separate pages. No encryption skips both. Security settings is available after setup, from the status bar.' \
             '' \
             'Closing the window, quitting, or ending the process stops MariaDB, Valkey and ERPNext, then encrypts the books. A kill that skips that step is sealed on the next start, and the installer log says so. While the app is running the books are plaintext, because the database has to read them.' \
             '' \

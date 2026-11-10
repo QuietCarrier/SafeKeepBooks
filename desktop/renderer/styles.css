@@ -324,6 +324,7 @@ input:focus, textarea:focus { outline: 2px solid rgba(184, 97, 46, 0.45); border
 .choice > span { display: block; color: #5c6b74; font-weight: 450; line-height: 1.4; grid-column: 2; }
 .choice-key { grid-template-columns: auto 1fr auto; align-items: center; }
 .key-drawing { width: 88px; height: 40px; color: var(--ink); grid-column: 3; grid-row: 1 / span 2; }
+.key-hero { width: 176px; height: 80px; color: var(--ink); display: block; margin: 4px 0 8px; }
 .warning {
   margin: 14px 0;
   padding: 10px 12px;

@@ -68,6 +68,9 @@ impl Dir {
     fn soft_path(&self) -> PathBuf {
         self.root.join("soft-fido.json")
     }
+    fn pending_fido_path(&self) -> PathBuf {
+        self.root.join("pending-fido")
+    }
     fn dek_cache(&self) -> PathBuf {
         self.root.join("dek.open")
     }
@@ -336,6 +339,74 @@ impl Dir {
         value
     }
 
+    pub fn hold_fido(&self, label: &str, pin: Option<&str>) -> Result<(), String> {
+        let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
+        self.write_pending_fido(label, &enrolled.credential_id, &enrolled.salt, &enrolled.output, false)
+    }
+
+    pub fn hold_soft_fido(&self, label: &str) -> Result<(), String> {
+        self.ensure()?;
+        let credential = crypto::random_bytes(16);
+        let secret = crypto::random_bytes(32);
+        let salt = crypto::random_bytes(32);
+        let mac = crypto::hmac_sha256(&secret, &salt);
+        let record = serde_json::json!({
+            "credentialId": hex::encode(&credential),
+            "secret": hex::encode(&secret),
+        });
+        let mut all = if self.soft_path().exists() {
+            serde_json::from_str::<Vec<serde_json::Value>>(&fs::read_to_string(self.soft_path()).unwrap_or_else(|_| "[]".into())).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        all.push(record);
+        atomic_secret(&self.soft_path(), serde_json::to_string_pretty(&all).unwrap().as_bytes())?;
+        self.write_pending_fido(label, &credential, &salt, &mac, true)
+    }
+
+    pub fn fido_pending(&self) -> bool {
+        self.pending_fido_path().exists()
+    }
+
+    pub fn commit_fido(&self, password: Option<&str>) -> Result<(), String> {
+        let text = fs::read_to_string(self.pending_fido_path()).map_err(|_| "Touch the security key first.".to_string())?;
+        let pending: serde_json::Value = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+        let output = hex::decode(pending["output"].as_str().unwrap_or("")).map_err(|err| err.to_string())?;
+        let credential = hex::decode(pending["credentialId"].as_str().unwrap_or("")).map_err(|err| err.to_string())?;
+        let salt = hex::decode(pending["salt"].as_str().unwrap_or("")).map_err(|err| err.to_string())?;
+        let label = pending["label"].as_str().unwrap_or("Security key");
+        let soft = pending["soft"].as_bool().unwrap_or(false);
+        let dek = self.ensure_dek()?;
+        let (kdf, kek) = kek_for_fido(&output, password)?;
+        let slot = Slot {
+            id: new_id(),
+            kind: "fido".into(),
+            name: fido_name(label, password.is_some(), soft),
+            created: now(),
+            kdf,
+            salt: Some(hex::encode(salt)),
+            credential_id: Some(hex::encode(credential)),
+            soft: Some(soft),
+            wrap: crypto::wrap_key(&dek, &kek)?,
+        };
+        let mut store = self.load()?;
+        store.slots.push(slot);
+        self.save(&store)?;
+        shred(&self.pending_fido_path())?;
+        Ok(())
+    }
+
+    fn write_pending_fido(&self, label: &str, credential: &[u8], salt: &[u8], output: &[u8], soft: bool) -> Result<(), String> {
+        let record = serde_json::json!({
+            "label": label,
+            "credentialId": hex::encode(credential),
+            "salt": hex::encode(salt),
+            "output": hex::encode(output),
+            "soft": soft,
+        });
+        atomic_secret(&self.pending_fido_path(), record.to_string().as_bytes())
+    }
+
     pub fn enroll_fido(&self, label: &str, pin: Option<&str>, password: Option<&str>) -> Result<(), String> {
         let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
         let dek = self.ensure_dek()?;
@@ -529,6 +600,34 @@ mod tests {
         let err = keys.remove_slot(&id, false).unwrap_err();
         assert!(err.contains("cannot be removed"));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_held_key_can_commit_alone_or_with_a_password() {
+        let root = std::env::temp_dir().join(format!("mysecureerp-hold-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let keys = Dir::new(root.join("keys"));
+        keys.hold_soft_fido("Security key").unwrap();
+        assert!(keys.fido_pending());
+        keys.commit_fido(None).unwrap();
+        assert!(!keys.fido_pending());
+        let slot = keys.load().unwrap().slots.into_iter().find(|slot| slot.kind == "fido").unwrap();
+        let mac = keys.soft_kek(&slot).unwrap();
+        assert!(slot.kdf.is_none());
+        assert!(fido_unwrap(&slot, &mac, None).is_ok());
+
+        let root_both = std::env::temp_dir().join(format!("mysecureerp-hold-both-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root_both);
+        let both = Dir::new(root_both.join("keys"));
+        both.hold_soft_fido("Security key").unwrap();
+        both.commit_fido(Some("password12")).unwrap();
+        let slot = both.load().unwrap().slots.into_iter().find(|slot| slot.kind == "fido").unwrap();
+        let mac = both.soft_kek(&slot).unwrap();
+        assert!(slot.kdf.is_some());
+        assert!(fido_unwrap(&slot, &mac, None).is_err());
+        assert!(fido_unwrap(&slot, &mac, Some("password12")).is_ok());
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&root_both);
     }
 }
 

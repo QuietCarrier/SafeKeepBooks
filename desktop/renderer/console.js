@@ -211,6 +211,7 @@ document.getElementById("setup-open").addEventListener("click", () => {
 let protectReady = false;
 let protectStep = "choose";
 let phrasePayload = null;
+let passwordOptional = false;
 
 const PROTECT_COPY = {
   choose: ["Encryption", "This is separate from the login you will use inside the books. Pick one."],
@@ -227,10 +228,18 @@ function showProtectStep(step) {
   document.getElementById("protect-key-page").hidden = step !== "key";
   document.getElementById("protect-words-page").hidden = step !== "words";
   document.getElementById("protect-quiz-page").hidden = step !== "quiz";
+  const optional = step === "password" && passwordOptional;
   const copy = PROTECT_COPY[step] || PROTECT_COPY.choose;
-  document.getElementById("protect-title").textContent = copy[0];
-  document.getElementById("protect-lead").textContent = copy[1];
+  document.getElementById("protect-title").textContent = optional ? "Add a password (optional)" : copy[0];
+  document.getElementById("protect-lead").textContent = optional
+    ? "The security key is enrolled. You can add a password as well. If you do, both the key and the password are required. Either one alone does nothing."
+    : copy[1];
   document.getElementById("protect-next").textContent = step === "words" ? "I've written them down" : "Continue";
+  document.getElementById("protect-skip").hidden = !optional;
+  const hint = document.getElementById("protect-strength");
+  if (step === "password") hint.textContent = optional
+    ? "Leave this blank to continue with the key alone, or use at least 8 characters. This is not your computer's password."
+    : "Use at least 8 characters. This is not your computer's password.";
   document.getElementById("setup-protect-error").hidden = true;
 }
 
@@ -276,14 +285,17 @@ function prepareProtect() {
   document.getElementById("protect-pass").addEventListener("input", (event) => {
     document.getElementById("protect-strength").textContent = strengthHint(event.target.value);
   });
-  document.getElementById("key-also-yes").addEventListener("change", () => {
-    document.getElementById("protect-key-password").hidden = !document.getElementById("key-also-yes").checked;
-  });
-  document.getElementById("key-also-no").addEventListener("change", () => {
-    document.getElementById("protect-key-password").hidden = !document.getElementById("key-also-yes").checked;
-  });
   window.logicethos.securityPhrasePending().then((pending) => {
-    if (pending && pending.pending && pending.words && protectStep === "choose") showWords(pending);
+    if (pending && pending.pending && pending.words && protectStep === "choose") {
+      showWords(pending);
+      return null;
+    }
+    return window.logicethos.securityFidoPending();
+  }).then((held) => {
+    if (held && held.pending && protectStep === "choose") {
+      passwordOptional = true;
+      showProtectStep("password");
+    }
   }).catch((err) => {
     const error = document.getElementById("setup-protect-error");
     error.hidden = false;
@@ -291,11 +303,8 @@ function prepareProtect() {
   });
   window.logicethos.securityProbe().then((probe) => {
     const note = document.getElementById("protect-key-note");
-    if (!note || !probe) return;
-    note.textContent = probe.accessDenied
-      ? probe.message
-      : (probe.hardware > 0 ? "A security key was detected." : (probe.message || ""));
-    if (probe.simulated) note.textContent += " A software authenticator can stand in for a key on this machine.";
+    if (!note || !probe || !probe.accessDenied) return;
+    note.textContent = probe.message;
   }).catch(() => {});
 }
 
@@ -317,37 +326,25 @@ async function protectContinue() {
       return;
     }
     if (document.getElementById("encrypt-key").checked) {
+      passwordOptional = false;
       showProtectStep("key");
       return;
     }
+    passwordOptional = false;
     showProtectStep("password");
     return;
   }
   if (protectStep === "password") {
-    const pair = readPair("protect-pass", "protect-pass2");
-    if (pair.error) {
-      error.hidden = false;
-      error.textContent = pair.error;
-      return;
-    }
-    await window.logicethos.securityPassphrase(pair.password);
-    showWords(await window.logicethos.securityPhraseStart());
+    await finishPassword(false);
     return;
   }
   if (protectStep === "key") {
-    let keyPassword = "";
-    if (document.getElementById("key-also-yes").checked) {
-      const pair = readPair("protect-key-pass", "protect-key-pass2");
-      if (pair.error) {
-        error.hidden = false;
-        error.textContent = pair.error;
-        return;
-      }
-      keyPassword = pair.password;
-    }
-    const enrolled = await enrollHardwareKey("Security key", "protect-pin", "protect-pin-value", keyPassword);
+    const enrolled = await holdSecurityKey();
     if (!enrolled) return;
-    showWords(await window.logicethos.securityPhraseStart());
+    passwordOptional = true;
+    document.getElementById("protect-pass").value = "";
+    document.getElementById("protect-pass2").value = "";
+    showProtectStep("password");
     return;
   }
   if (protectStep === "words") {
@@ -363,8 +360,71 @@ async function protectContinue() {
   if (window.applySnapshot) window.applySnapshot(snap);
 }
 
+async function finishPassword(skip) {
+  const error = document.getElementById("setup-protect-error");
+  error.hidden = true;
+  if (passwordOptional) {
+    const password = document.getElementById("protect-pass").value;
+    const again = document.getElementById("protect-pass2").value;
+    if (!skip && (password || again)) {
+      const pair = readPair("protect-pass", "protect-pass2");
+      if (pair.error) {
+        error.hidden = false;
+        error.textContent = pair.error;
+        return;
+      }
+      await window.logicethos.securityFidoCommit(pair.password);
+    } else {
+      await window.logicethos.securityFidoCommit("");
+    }
+  } else {
+    const pair = readPair("protect-pass", "protect-pass2");
+    if (pair.error) {
+      error.hidden = false;
+      error.textContent = pair.error;
+      return;
+    }
+    await window.logicethos.securityPassphrase(pair.password);
+  }
+  passwordOptional = false;
+  showWords(await window.logicethos.securityPhraseStart());
+}
+
+async function holdSecurityKey() {
+  const probe = await window.logicethos.securityProbe();
+  if (probe.accessDenied) throw new Error(probe.message);
+  const pinBox = document.getElementById("protect-pin");
+  const pin = pinBox.hidden ? "" : document.getElementById("protect-pin-value").value;
+  if (probe.hardware > 0 || pin) {
+    try {
+      await window.logicethos.securityFidoHold(pin);
+      return true;
+    } catch (err) {
+      const message = err.message || String(err);
+      if (message.includes("pin-required") || message.includes("pin-invalid")) {
+        pinBox.hidden = false;
+        throw new Error(message.replace(/^pin-(required|invalid):\s*/, ""));
+      }
+      if (message.includes("access-denied")) throw new Error(message.replace(/^access-denied:\s*/, ""));
+      if (!(probe.simulated || probe.softAvailable)) throw err;
+    }
+  }
+  if (probe.simulated || probe.softAvailable) {
+    await window.logicethos.securitySoftHold();
+    return true;
+  }
+  throw new Error(probe.message || "Insert the security key and touch it when it blinks.");
+}
+
 document.getElementById("protect-next").addEventListener("click", () => {
   protectContinue().catch((err) => {
+    const error = document.getElementById("setup-protect-error");
+    error.hidden = false;
+    error.textContent = err.message || String(err);
+  });
+});
+document.getElementById("protect-skip").addEventListener("click", () => {
+  finishPassword(true).catch((err) => {
     const error = document.getElementById("setup-protect-error");
     error.hidden = false;
     error.textContent = err.message || String(err);

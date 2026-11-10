@@ -64,6 +64,28 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             Ok(serde_json::to_string(&keys.public_slots()?).unwrap())
         }
         "pdeathsig" => pdeathsig(rest),
+        "fido-pending" => Ok(serde_json::json!({"pending": keys.fido_pending()}).to_string()),
+        "fido-hold" => {
+            let body = read_stdin()?;
+            let pin = body["pin"].as_str().filter(|pin| !pin.is_empty());
+            let label = rest.first().map(|s| s.as_str()).unwrap_or("Security key");
+            keys.hold_fido(label, pin)?;
+            Ok(serde_json::json!({"ok": true, "pending": true}).to_string())
+        }
+        "fido-hold-soft" => {
+            if env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() != Some("1") {
+                return Err("No security key is plugged in. A software key is only used when MYSECUREERP_SOFT_FIDO=1.".into());
+            }
+            let label = rest.first().map(|s| s.as_str()).unwrap_or("Security key");
+            keys.hold_soft_fido(label)?;
+            Ok(serde_json::json!({"ok": true, "pending": true, "simulated": true}).to_string())
+        }
+        "fido-commit" => {
+            let body = read_stdin()?;
+            let password = body["password"].as_str().filter(|password| !password.is_empty());
+            keys.commit_fido(password)?;
+            Ok(serde_json::json!({"ok": true, "needsPassword": password.is_some(), "slots": keys.public_slots()?}).to_string())
+        }
         "enroll-fido" => {
             let body = read_stdin()?;
             let pin = body["pin"].as_str().filter(|pin| !pin.is_empty());
