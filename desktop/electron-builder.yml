@@ -31,6 +31,8 @@ linux:
   synopsis: Accounts, stock and operations for UK businesses
   description: SafeKeepBooks, built on ERPNext. MariaDB and Redis-compatible Valkey are bundled. No Docker Desktop required.
   artifactName: safekeepbooks.${ext}
+# electron-builder 25 rejects depends on linux. It belongs to the deb target.
+deb:
   depends:
     - bubblewrap
 win:

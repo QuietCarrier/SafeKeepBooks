@@ -4,8 +4,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT/desktop"
 EDITION="${1:-$ROOT/editions/logic-ethos-uk.json}"
+if [[ "$EDITION" != /* ]]; then
+  EDITION="$ROOT/$EDITION"
+fi
+cd "$ROOT/desktop"
 mkdir -p resources
 cp "$EDITION" resources/edition.json
 
@@ -26,7 +29,9 @@ case "$(uname -s)" in
       cp "$ROOT/desktop/assets/icon.png" "$STAGE/safekeepbooks.png"
     fi
     chmod +x "$STAGE/install-linux.sh"
-    if [[ -d "$ROOT/build/rootfs" ]]; then
+    # The customer tarball carries the compressed runtime. A checkout of the
+    # extracted rootfs is enough locally; CI has only the archive.
+    if [[ -d "$ROOT/build/rootfs" || -f "$ROOT/build/logicethos-runtime.tar.zst" || -f "$ROOT/build/logicethos-runtime.tar" ]]; then
       mkdir -p "$STAGE/runtime"
       # The installer keeps the rootfs as a tar so unpacking the installer is one stream.
       if [[ -f "$ROOT/build/logicethos-runtime.tar.zst" ]]; then

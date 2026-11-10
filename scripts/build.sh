@@ -85,13 +85,24 @@ echo "$IMAGE" > "$ROOT/build/image-name"
 
 TAR="$ROOT/build/logicethos-runtime.tar"
 rm -rf "$ROOT/build/rootfs"
-mkdir -p "$ROOT/build/rootfs"
 CID="$("${DOCKER[@]}" create "$IMAGE")"
 "${DOCKER[@]}" export "$CID" > "$TAR"
 "${DOCKER[@]}" rm "$CID" >/dev/null
-tar -C "$ROOT/build/rootfs" -xf "$TAR"
-# Record the baked version next to the rootfs for the desktop shell and upgrades.
-cp "$ROOT/build/rootfs/opt/logicethos/VERSION" "$ROOT/build/VERSION"
+# The exported tar is the runtime. Drop the image before expanding it so a
+# small build disk is not holding both. CI sets these; a local build keeps
+# the image and the unpacked rootfs.
+if [[ "${LOGICETHOS_DISCARD_IMAGE:-}" == "1" ]]; then
+  "${DOCKER[@]}" rmi "$IMAGE" >/dev/null || true
+  "${DOCKER[@]}" builder prune -af >/dev/null || true
+fi
+if [[ "${LOGICETHOS_SKIP_ROOTFS:-}" == "1" ]]; then
+  tar -xOf "$TAR" opt/logicethos/VERSION > "$ROOT/build/VERSION"
+else
+  mkdir -p "$ROOT/build/rootfs"
+  tar -C "$ROOT/build/rootfs" -xf "$TAR"
+  # Record the baked version next to the rootfs for the desktop shell and upgrades.
+  cp "$ROOT/build/rootfs/opt/logicethos/VERSION" "$ROOT/build/VERSION"
+fi
 python3 - "$RESOLVED" "$ROOT/build/VERSION" <<'PY'
 import json, sys
 from pathlib import Path
@@ -110,5 +121,9 @@ if command -v zstd >/dev/null 2>&1; then
   zstd -T0 -3 -f "$TAR" -o "$ROOT/build/logicethos-runtime.tar.zst"
 fi
 
-echo "Runtime ready: $ROOT/build/rootfs"
+if [[ "${LOGICETHOS_SKIP_ROOTFS:-}" == "1" ]]; then
+  echo "Runtime archive ready: $ROOT/build/logicethos-runtime.tar.zst"
+else
+  echo "Runtime ready: $ROOT/build/rootfs"
+fi
 echo "Image: $IMAGE"
