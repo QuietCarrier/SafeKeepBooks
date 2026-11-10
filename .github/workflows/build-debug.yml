@@ -43,7 +43,7 @@ jobs:
           printf '%s\n' \
             'Debug build. Linux x86_64 AppImage only. Windows, Mac, the .deb and the tar.zst are not in this pre-release.' \
             '' \
-            'The first window is one scrolling console. Press Enter to accept the data folder. The same text is written to ~/.config/MySecureERP/logs and to the terminal.' \
+            'The first window is a welcome. Continue downloads and verifies ERPNext. The detail log stays on the progress screen. The login is for your books, not for the computer.' \
             '' \
             'Real clicks on the previous wizard did nothing because an invisible full-window layer sat on top of the buttons.' \
             > release-notes.md

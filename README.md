@@ -30,7 +30,7 @@ The first window asks for the administrator. The desk then asks for the company 
 
 On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. The package also loads an AppArmor profile so Chromium's sandbox and bubblewrap work on Ubuntu 24.04 and later, where unprivileged user namespaces are restricted. An AppImage is published as well (`MySecureERP-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`. If user namespaces are blocked it opens anyway and explains how to allow the books runtime; the `.deb` is still the simplest way to get the full sandbox.
 
-The first window is one scrolling console. It prints each registry URL, digest, byte count, speed and error as they happen, and the same lines go to `~/.config/MySecureERP/logs` and the terminal. Press Enter to accept the data folder. Company data stays in `~/.local/share/mysecureerp` unless you type another path. Reinstalling the app does not delete it.
+The first window welcomes you and asks for Continue. No admin rights are needed. Continue downloads ERPNext from Frappe's official source into `~/.local/share/mysecureerp` (Change location is there if you want another folder). A progress screen shows the step, a plain-English status, and the detailed log. The login it asks for is the password for your books on this computer, not your computer's password. The same log lines go to `~/.config/MySecureERP/logs` and the terminal. Reinstalling the app does not delete the data folder.
 
 Developers can package that same small app with:
 

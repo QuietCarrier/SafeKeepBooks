@@ -131,13 +131,13 @@ function apply(snap) {
     });
   }
   const unconfirmed = !recovery.confirmed;
-  if (snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
+  if (!(snap.setup && snap.setup.active) && snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
     recoveryOffered = true;
     openRecovery();
   }
 
-  if (snap.console && window.mysecureerpConsole) window.mysecureerpConsole.render(snap.console);
-  if (snap.console && snap.console.active) return;
+  if (snap.setup && window.mysecureerpSetup) window.mysecureerpSetup.render(snap.setup);
+  if (snap.setup && snap.setup.active) return;
 
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {

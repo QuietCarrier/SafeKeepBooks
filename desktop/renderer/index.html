@@ -8,16 +8,79 @@
   <script src="wizard.js"></script>
 </head>
 <body>
-  <section id="console-screen">
-    <header class="console-bar">
-      <span>MySecureERP</span>
-      <button id="console-copy" type="button">Copy</button>
-    </header>
-    <pre id="console-log" tabindex="0">Starting.</pre>
-    <form id="console-form" hidden>
-      <label id="console-label" for="console-input"></label>
-      <input id="console-input" autocomplete="off" spellcheck="false" />
+  <section id="setup-screen">
+    <section id="setup-welcome" class="card wide">
+      <img class="setup-logo" src="logo.png" alt="" />
+      <p class="eyebrow">MySecureERP</p>
+      <h1>Welcome to MySecureERP, built on ERPNext</h1>
+      <p class="lede">This will download ERPNext from Frappe's official source and verify every file before it is unpacked.</p>
+      <p class="fine">No admin rights needed. This does not ask for your computer's password, and it does not use sudo.</p>
+      <p class="fine">Books are stored in <span id="setup-folder-label"></span>.</p>
+      <div id="setup-location" hidden>
+        <label>Folder <input id="setup-folder" autocomplete="off" spellcheck="false" /></label>
+      </div>
+      <p id="setup-welcome-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="setup-continue" type="button">Continue</button>
+        <button id="setup-change" type="button" class="link">Change location</button>
+      </div>
+      <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
+    </section>
+    <section id="setup-progress" class="card wide" hidden>
+      <p class="eyebrow">MySecureERP</p>
+      <h1>Setting up your books</h1>
+      <ol id="setup-steps" class="setup-steps">
+        <li data-step="download">Download</li>
+        <li data-step="verify">Verify</li>
+        <li data-step="install">Install</li>
+        <li data-step="setup">Set up</li>
+      </ol>
+      <p id="setup-status" class="lede">Preparing.</p>
+      <div class="meter" aria-hidden="true"><div id="setup-bar" class="meter-bar"></div></div>
+      <p id="setup-progress-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="setup-retry" type="button" hidden>Try again</button>
+      </div>
+      <div class="setup-log-head">
+        <span>Details</span>
+        <button id="setup-copy" type="button" class="ghost">Copy log</button>
+      </div>
+      <pre id="setup-log" class="setup-log" tabindex="0"></pre>
+    </section>
+    <form id="setup-login" class="card wide" hidden>
+      <p class="eyebrow">MySecureERP</p>
+      <h1>Create your MySecureERP login</h1>
+      <p class="lede">This is the password you will use to sign in to your books. It is stored only on this computer. It is not your computer's password.</p>
+      <label>Your name <input id="login-name" autocomplete="name" value="Administrator" required /></label>
+      <label>Email address <input id="login-email" type="email" autocomplete="username" value="admin@localhost" required /></label>
+      <label>Password <input id="login-password" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <p id="login-strength" class="fine">Use at least 8 characters.</p>
+      <label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <p id="setup-login-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="setup-login-submit" type="submit">Create login</button>
+      </div>
     </form>
+    <form id="setup-recovery" class="card wide" hidden>
+      <p class="eyebrow">Recovery key</p>
+      <h1>Write down this phrase</h1>
+      <p class="lede">These words unlock a backup of your books on a new computer. They are not your computer's password. If you lose them and every YubiKey, nobody can recover the data.</p>
+      <ol id="setup-words" class="phrase"></ol>
+      <div id="setup-quiz"></div>
+      <p id="setup-recovery-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="setup-recovery-submit" type="submit">I wrote it down</button>
+      </div>
+    </form>
+    <section id="setup-done" class="card wide" hidden>
+      <p class="eyebrow">MySecureERP</p>
+      <h1>Your books are on this computer</h1>
+      <p class="lede">ERPNext was downloaded from Frappe's official source and checked before it was unpacked. Your login stays on this computer.</p>
+      <div class="row">
+        <button id="setup-open" type="button">Open my books</button>
+      </div>
+      <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
+    </section>
   </section>
   <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
     <span id="status-dot" class="status-dot dot-red" aria-hidden="true"></span>

@@ -252,14 +252,21 @@ async function snapshot() {
     wizard.session.lastRuntimeLine = runtimeLine;
     wizard.note(`Runtime: ${runtimeLine}`);
   }
-  const consoleActive = wizard.session.stage !== "done";
+  const setupActive = wizard.session.stage !== "done";
   return {
     productName: edition.productName,
-    console: {
-      active: consoleActive,
+    setup: {
+      active: setupActive,
+      screen: setupActive ? (wizard.session.screen || "welcome") : "done",
+      step: wizard.session.step || "download",
+      status: friendlyStatus(),
+      received: (wizard.session.overall && wizard.session.overall.received) || 0,
+      total: (wizard.session.overall && wizard.session.overall.total) || 0,
       lines: wizard.session.log,
-      prompt: consoleActive ? wizard.session.prompt : null,
-      logPath: require("./installer-log").logFile(),
+      dataDir: wizard.session.dataDir || runtime.dataDir,
+      error: wizard.session.error || "",
+      phrase: wizard.session.screen === "recovery" ? wizard.session.phrase : null,
+      quiz: wizard.session.screen === "recovery" ? wizard.session.quiz : null,
     },
     publisher: edition.publisher,
     tagline: edition.tagline,
@@ -519,7 +526,12 @@ app.whenReady().then(() => {
   });
   buildMenu();
   logEnvironment();
-  if (wizard.session.stage !== "done") askForDataFolder();
+  if (wizard.session.stage !== "done") {
+    wizard.session.screen = "welcome";
+    wizard.session.step = "download";
+    wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
+    wizard.note("Ready. Waiting for Continue. No admin rights needed.");
+  }
   createWindow();
   explainUsernsRestriction();
   if (runtime.available()) runtime.start();
@@ -543,7 +555,56 @@ function suggestedFix(err) {
   if (/ENOTFOUND|ECONN|network|fetch/i.test(text)) {
     return "Check the network connection and try again. The activity log lists the URL that failed.";
   }
-    return "The console has the same error. Use Copy if you need to send it.";
+    return "The detail log has the same error. Use Copy log if you need to send it.";
+}
+
+function formatBytes(size) {
+  const n = Number(size) || 0;
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  const mb = n / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
+}
+
+function friendlyStatus() {
+  const step = wizard.session.step || "download";
+  const overall = wizard.session.overall || {};
+  const received = Number(overall.received) || 0;
+  const total = Number(overall.total) || 0;
+  const row = (wizard.session.progress || []).filter((item) => item && item.name).slice(-1)[0];
+  if (step === "download") {
+    const name = (row && row.name) || "ERPNext, MariaDB and Valkey";
+    const amount = total ? `${formatBytes(received)} of ${formatBytes(total)}` : "starting";
+    return `Downloading ${name} from the official Docker Hub registry, ${amount}`;
+  }
+  if (step === "verify") return "Verifying every download. Each sha256 has to match the official image.";
+  if (step === "install") return "Installing on top of the official images. Your computer's password is not used.";
+  if (step === "setup") return "Setting up your books on this computer.";
+  return "Preparing.";
+}
+
+async function runInstall(dir) {
+  wizard.session.dataDir = dir;
+  runtime.dataDir = dir;
+  wizard.session.error = "";
+  wizard.session.screen = "progress";
+  wizard.session.step = "download";
+  wizard.note(`Using data folder ${dir}`);
+  wizard.note("No admin rights needed. This install does not use sudo.");
+  wizard.note("Downloading the pinned images from their registries.");
+  broadcast();
+  await wizard.download(() => broadcast());
+  wizard.session.step = "verify";
+  wizard.note("Every download was checked.");
+  broadcast();
+  wizard.session.step = "install";
+  wizard.install();
+  runtime.rootfs = path.join(dir, "runtime", "erpnext");
+  wizard.note("Starting the books on this computer.");
+  if (!runtime.proc || runtime.exited()) runtime.start();
+  wizard.session.step = "setup";
+  wizard.session.screen = "login";
+  wizard.note("Ready for your MySecureERP login. This is the password for your books, not for this computer.");
 }
 
 function logEnvironment() {
@@ -582,141 +643,110 @@ function logEnvironment() {
   wizard.note("MySecureERP, built on ERPNext. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.");
 }
 
-function nextPrompt(prompt) {
-  wizard.session.promptSerial = (wizard.session.promptSerial || 0) + 1;
-  wizard.session.prompt = { ...prompt, serial: wizard.session.promptSerial };
-}
-
-function askForDataFolder() {
-  const folder = wizard.session.dataDir || runtime.dataDir;
-  wizard.session.stage = "location";
-  nextPrompt({
-    id: "location",
-    label: "Data folder. Press Enter to accept, or type another path.",
-    value: folder,
-    secret: false,
-  });
-  wizard.note(`Data folder [${folder}]. Press Enter to use it, or type another path.`);
-}
-
-function askForPassword() {
-  wizard.session.stage = "password";
-  nextPrompt({
-    id: "password",
-    label: "Administrator password (at least 8 characters), then Enter.",
-    value: "",
-    secret: true,
-  });
-  wizard.note("Administrator name Administrator, email admin@localhost.");
-  wizard.note("Type an administrator password of at least 8 characters and press Enter.");
-}
-
-function askRetry(step) {
-  wizard.session.failedStep = step;
-  nextPrompt({
-    id: "retry",
-    label: "Press Enter to try this step again.",
-    value: "",
-    secret: false,
-  });
+function showLogin(message) {
+  wizard.session.screen = "login";
+  wizard.session.step = "setup";
+  wizard.session.error = message || "";
 }
 
 async function beginRecovery() {
   const dir = path.join(runtime.dataDir, "keys");
   fs.mkdirSync(dir, { recursive: true });
   const started = await zkCommand(["start", "--dir", dir]);
-  const words = started.words || [];
-  wizard.note(started.warning || "Write down the recovery phrase. If you lose it and every YubiKey, nobody can recover the data.");
-  words.forEach((word, index) => wizard.note(`${String(index + 1).padStart(2, " ")}. ${word}`));
+  wizard.session.phrase = started.words || [];
   const quiz = await zkCommand(["quiz", "--dir", dir]);
-  const questions = quiz.questions || [];
-  wizard.session.quiz = questions;
-  const ask = questions.map((item) => `word ${item.position}`).join(", ");
-  wizard.session.stage = "phrase";
-  nextPrompt({
-    id: "phrase",
-    label: `Type ${ask}, separated by spaces, then Enter.`,
-    value: "",
-    secret: false,
-  });
-  wizard.note(`Confirm the phrase. Type ${ask}, separated by spaces, then press Enter.`);
+  wizard.session.quiz = quiz.questions || [];
+  wizard.session.screen = "recovery";
+  wizard.session.step = "setup";
+  wizard.session.error = "";
+  wizard.note(started.warning || "Write down the recovery phrase shown on screen. It is not your computer's password.");
 }
 
 let consoleBusy = false;
 
-ipcMain.handle("console-submit", async (_event, body) => {
-  const id = body && body.id;
-  const typed = String((body && body.value) || "").trim();
-  let step = id;
-  if (consoleBusy) {
-    wizard.note("Still working on the previous step.");
+ipcMain.handle("setup-continue", async (_event, body) => {
+  if (consoleBusy) return snapshot();
+  consoleBusy = true;
+  try {
+    const dir = String((body && body.dataDir) || "").trim() || wizard.session.dataDir || runtime.dataDir;
+    await runInstall(dir);
+    return snapshot();
+  } catch (err) {
+    const reason = (err && err.message) || String(err);
+    wizard.session.screen = "progress";
+    wizard.session.error = `${reason}\n\n${suggestedFix(err)}`;
+    wizard.note(`Failed: ${reason}`);
+    wizard.note(suggestedFix(err));
+    return snapshot();
+  } finally {
+    consoleBusy = false;
+  }
+});
+
+ipcMain.handle("setup-login", async (_event, form) => {
+  const fullName = String((form && form.fullName) || "").trim() || "Administrator";
+  const email = String((form && form.email) || "").trim() || "admin@localhost";
+  const password = String((form && form.password) || "");
+  const confirm = String((form && form.confirm) || "");
+  if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
+    showLogin("Enter an email address, such as admin@localhost.");
     return snapshot();
   }
+  if (password.length < 8) {
+    showLogin("Use at least 8 characters. This is the password for your books, not for this computer.");
+    return snapshot();
+  }
+  if (password !== confirm) {
+    showLogin("Those passwords do not match.");
+    return snapshot();
+  }
+  if (consoleBusy) return snapshot();
   consoleBusy = true;
-  wizard.session.prompt = null;
   try {
-    if (id === "retry") {
-      const step = wizard.session.failedStep || "location";
-      wizard.note(`Retrying ${step}.`);
-      if (step === "password") askForPassword();
-      else if (step === "phrase") await beginRecovery();
-      else askForDataFolder();
-      return snapshot();
-    }
-    if (id === "location") {
-      const dir = typed || wizard.session.dataDir || runtime.dataDir;
-      wizard.session.dataDir = dir;
-      runtime.dataDir = dir;
-      wizard.note(`Using data folder ${dir}`);
-      wizard.note("Downloading the pinned images from their registries.");
-      await wizard.download(() => broadcast());
-      wizard.install();
-      runtime.rootfs = path.join(dir, "runtime", "erpnext");
-      wizard.note("Starting MariaDB, Valkey and the site supervisor.");
-      if (!runtime.proc || runtime.exited()) runtime.start();
-      askForPassword();
-      return snapshot();
-    }
-    if (id === "password") {
-      if (typed.length < 8) {
-        wizard.note("Password must be at least 8 characters.");
-        wizard.note("Type a longer password and press Enter.");
-        askForPassword();
-        return snapshot();
-      }
-      wizard.note("Creating the site and the administrator. This takes a few minutes.");
-      await runtime.setup({ fullName: "Administrator", email: "admin@localhost", password: typed });
-      wizard.note("The site accepted the administrator.");
-      step = "phrase";
-      await beginRecovery();
-      return snapshot();
-    }
-    if (id === "phrase") {
-      const questions = wizard.session.quiz || [];
-      const parts = typed.split(/\s+/).filter(Boolean);
-      const answers = {};
-      questions.forEach((item, index) => {
-        answers[String(item.index)] = parts[index] || "";
-      });
-      const dir = path.join(runtime.dataDir, "keys");
-      await zkCommand(["confirm", "--dir", dir], JSON.stringify({ answers }));
-      wizard.note("Recovery phrase confirmed. It has been removed from this computer.");
-      wizard.note("The books are on this computer. The desk opens when the site is ready.");
-      wizard.session.stage = "done";
-      wizard.session.prompt = null;
-      return snapshot();
-    }
-    wizard.note(`Nothing to do for ${id || "that input"}.`);
+    wizard.session.error = "";
+    wizard.session.screen = "progress";
+    wizard.session.step = "setup";
+    wizard.note(`Creating the books login for ${email}. This password stays on this computer.`);
+    broadcast();
+    await runtime.setup({ fullName, email, password });
+    wizard.note("The books login was created on this computer.");
+    await beginRecovery();
     return snapshot();
   } catch (err) {
     const reason = (err && err.message) || String(err);
     wizard.note(`Failed: ${reason}`);
     wizard.note(suggestedFix(err));
-    askRetry(step === "retry" ? wizard.session.failedStep : step);
+    showLogin(`${reason} ${suggestedFix(err)}`);
     return snapshot();
   } finally {
     consoleBusy = false;
   }
+});
+
+ipcMain.handle("setup-phrase", async (_event, body) => {
+  try {
+    const dir = path.join(runtime.dataDir, "keys");
+    await zkCommand(["confirm", "--dir", dir], JSON.stringify({ answers: (body && body.answers) || {} }));
+    wizard.session.phrase = null;
+    wizard.session.quiz = null;
+    wizard.session.error = "";
+    wizard.session.screen = "done";
+    wizard.note("Recovery phrase confirmed. It has been removed from this computer.");
+    return snapshot();
+  } catch (err) {
+    const reason = (err && err.message) || String(err);
+    wizard.session.screen = "recovery";
+    wizard.session.error = reason;
+    wizard.note(`Failed: ${reason}`);
+    return snapshot();
+  }
+});
+
+ipcMain.handle("setup-open", async () => {
+  wizard.session.stage = "done";
+  wizard.session.screen = "done";
+  wizard.note("Opening the books.");
+  return snapshot();
 });
 
 ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
