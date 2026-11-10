@@ -17,6 +17,9 @@ jobs:
           node-version: "22"
       - name: Python unit tests
         run: python3 -m unittest tests.test_resolve_version tests.test_render_and_appliance
+      - name: Sync hub unit tests
+        working-directory: server
+        run: python3 -m unittest tests.test_hub_logic
       - name: Desktop unit tests
         working-directory: desktop
         run: node --test test/*.test.js

@@ -4,9 +4,9 @@
  * BackupProvider
  *
  * A source of "when was this company's data last made safe, and can I do it now?"
- * The status bar talks only to this shape. `local` is a full bench backup on disk.
- * `cloud` is a stub for a later MariaDB replica (ROW binlog, GTID, unique server_id)
- * from each laptop to a central server. Cloud sync itself is not implemented.
+ * The status bar shows local and cloud together. `local` is a full bench backup.
+ * `cloud` is the hub replica: GTID, ROW binlog, reached through the laptop's
+ * outbound SSH tunnel. See server/logicethos_hub.
  *
  * @typedef {Object} BackupStatus
  * @property {'local'|'cloud'} provider

@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { healthFromAge, formatRelative, healthLabel, backupMessage } = require("../src/backup/health");
 const { createBackupProvider } = require("../src/backup/provider");
+const { assessCloud } = require("../src/backup/cloud");
 
 const now = Date.parse("2026-11-09T12:00:00Z");
 
@@ -27,13 +28,25 @@ test("labels distinguish a missing backup from an old one", () => {
   assert.equal(healthLabel("green", "2026-11-09T11:00:00Z", true), "Backing up");
 });
 
-test("cloud provider is a non-functional plug-in point", async () => {
-  const cloud = createBackupProvider("cloud", {});
-  const status = await cloud.getStatus();
-  assert.equal(status.available, false);
-  assert.equal(status.provider, "cloud");
-  assert.equal(cloud.describeCapabilities().plannedTransport, "mariadb-replication");
-  await assert.rejects(() => cloud.runBackup(), /not available/);
+test("cloud status shows lag beside a missing pairing", () => {
+  const unpaired = assessCloud(null, now);
+  assert.equal(unpaired.healthLabel, "Not paired");
+  const synced = assessCloud({
+    paired: true,
+    connection: "connected",
+    lastSyncAt: "2026-11-09T11:59:30Z",
+    lagSeconds: 0,
+  }, now);
+  assert.equal(synced.health, "green");
+  assert.equal(synced.healthLabel, "In sync");
+  const stale = assessCloud({
+    paired: true,
+    connection: "offline",
+    lastSyncAt: "2026-10-27T00:00:00Z",
+    warning: "This laptop has been offline for 13 days. The hub can only catch up 14 days of database history.",
+  }, now);
+  assert.equal(stale.health, "red");
+  assert.match(stale.message, /13 days/);
 });
 
 test("local provider reads the status file and computes health", async () => {

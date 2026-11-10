@@ -9,6 +9,9 @@ const backupWhen = document.getElementById("backup-when");
 const backupAbsolute = document.getElementById("backup-absolute");
 const healthPill = document.getElementById("health-pill");
 const backupButton = document.getElementById("backup-button");
+const cloudWhen = document.getElementById("cloud-when");
+const cloudAbsolute = document.getElementById("cloud-absolute");
+const cloudPill = document.getElementById("cloud-pill");
 const progress = document.getElementById("progress");
 const progressTitle = document.getElementById("progress-title");
 const progressBody = document.getElementById("progress-body");
@@ -42,6 +45,17 @@ function apply(snap) {
   const canBackup = snap.phase === "running" && backup.available && !backup.running;
   backupButton.disabled = !canBackup;
   backupButton.textContent = backup.running ? "Backing up…" : "Back up now";
+  const cloud = snap.cloud || {};
+  const cloudRelative = cloud.lastSyncRelative || "Not paired";
+  cloudWhen.textContent = cloud.lastSyncAt ? `Last sync ${cloudRelative}` : cloudRelative;
+  if (cloud.lagSeconds != null && (cloud.connection === "connected" || cloud.connection === "replicating")) {
+    cloudAbsolute.textContent = `Lag ${cloud.lagSeconds}s · ${cloud.lastSyncAbsolute || "—"}`;
+  } else {
+    cloudAbsolute.textContent = cloud.message || cloud.lastSyncAbsolute || "—";
+  }
+  cloudPill.textContent = cloud.healthLabel || "Not paired";
+  cloudPill.className = "pill pill-" + (cloud.health || "unknown");
+  cloudPill.title = cloud.message || "";
 
   const showForm = snap.phase === "needs-setup" || (snap.phase === "error" && !snap.siteReady);
   const showError = snap.phase === "error" && snap.siteReady;

@@ -91,12 +91,36 @@ Rebuilding the same version does not migrate. The build timestamp is not part of
 
 The edition file can change those hours (`backup.greenHours`, `backup.amberHours`). Seven backup groups are kept.
 
-The bar talks to a provider interface (`desktop/src/backup/provider.js`). `local` is implemented. `cloud` is a stub: it reports that cloud sync is not set up and does not send anything. A later provider can replicate this laptop's MariaDB to a central server. The bundled server already has binary logging in `ROW` format, GTID, a stable `server_id`, 14-day retention, and crash-safe flush (`innodb_flush_log_at_trx_commit=1`, `sync_binlog=1`). It listens on `127.0.0.1` only, until that replication path is opened on purpose.
+The bar shows two providers (`desktop/src/backup/provider.js`). **This computer** is a full `bench backup`. **Cloud sync** is the hub replica: last sync time, replica lag, and whether the outbound tunnel is up. The laptop MariaDB already keeps row-based binary logs, GTID, a stable `server_id`, 14-day retention, and crash-safe flush. It listens on `127.0.0.1` only. The hub reaches it through a tunnel the laptop opens.
+
+## Sync hub
+
+One Linux server holds a read-only MariaDB replica and the attachments for each customer. Plan for about 100 laptops on 16 cores, 64 GB RAM and 2 TB NVMe. Sizing, key management, and why each choice was made are in `ARCHITECTURE.md`.
+
+```bash
+export LOGICETHOS_HUB_ROOT=/var/lib/logicethos-hub
+cd server
+python3 -m logicethos_hub init
+python3 -m logicethos_hub add-customer harbour --hub-host hub.example.com --out harbour.pair.json
+python3 -m logicethos_hub serve
+python3 -m logicethos_hub list
+python3 -m logicethos_hub suspend-customer harbour
+python3 -m logicethos_hub remove-customer harbour --shred
+```
+
+`harbour.pair.json` is the only copy of that laptop's tunnel private key. Put it on the laptop as `cloud-pairing.json` inside the app data directory. The desktop app then opens the tunnel and rsyncs attachments. To rehearse the whole path on one machine, with two fake laptops:
+
+```bash
+python3 server/prove_sync.py
+```
+
+That script checks replication across a disconnect, that a second customer is unaffected, that a non-ERP database is not replicated, that attachment files land on the encrypted volume, and that destroying one customer's key does not unlock their ciphertext and does not touch the other customer.
 
 ## Development
 
 ```bash
 python3 -m unittest tests.test_resolve_version tests.test_render_and_appliance
+(cd server && python3 -m unittest tests.test_hub_logic)
 cd desktop && node --test test/*.test.js
 ```
 
@@ -113,6 +137,7 @@ cd desktop && node --test test/*.test.js
 | `scripts/package.sh` | Electron installers |
 | `runtime/` | Dockerfile, supervisor, MariaDB/nginx/Valkey templates, per-OS launchers |
 | `desktop/` | Electron shell and the status bar |
+| `server/` | Sync hub: per-customer replica, encrypted volume, SSH tunnel, `hubctl` |
 | `ARCHITECTURE.md` | Why this shape, and the trade-offs |
 
 ## Verification
@@ -123,4 +148,13 @@ Linux, bubblewrap, ERPNext **v16.54.0** / Frappe **16.55.2** (resolved at build 
 - The Electron window shows the status bar and the ERPNext login page.
 - **Back up now** runs a full backup and the bar moves off "No backup yet".
 
-Not verified on real Windows or macOS hardware. WSL import, the Lima VM, code signing, and an extra-app edition such as HRMS are implemented and covered by the CI workflow, and still need a machine of that OS. Details and trade-offs are in `ARCHITECTURE.md`.
+On this same machine, `server/prove_sync.py` ran the hub plus two simulated laptops:
+
+- Each replica is its own MariaDB 11.8 container (128 MB buffer pool, `read_only`, GTID, TLS, `replicate-do-db=frontend`).
+- A row written on a laptop while its tunnel was down did not appear on the hub, and did appear after the laptop dialled back in. The other laptop kept replicating the whole time.
+- A table outside `frontend` was not replicated.
+- An attachment file arrived through rsync and was not visible in the gocryptfs ciphertext.
+- Suspending one customer closed their SSH key and left the other replica connected (`lagSeconds: 0`).
+- Shredding the suspended customer's sealed key made their volume unmountable. The other customer's rows were still readable.
+
+Not verified on real Windows or macOS hardware, or on a 100-customer server. WSL import, the Lima VM, code signing, an extra-app edition such as HRMS, and a laptop that really is on another network still need that hardware. The tunnel, replication, and encryption were proved here with containers on one host, which is the same software path, not the same network path.

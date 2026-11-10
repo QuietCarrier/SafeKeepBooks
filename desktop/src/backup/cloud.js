@@ -1,13 +1,87 @@
 "use strict";
 
+const fs = require("fs");
+const path = require("path");
+const { formatRelative, formatAbsolute } = require("./health");
+
 /**
- * Placeholder for laptop-to-cloud MariaDB replication.
- * The bundled server already keeps ROW binlogs, GTID, a stable server_id and
- * crash-safe flush settings so this provider can later tail them. It does not
- * open a network connection and it does not ship data.
+ * Cloud sync status for the hub replica of this laptop.
+ * The connector (server/laptop_agent.py) writes cloud-status.json.
+ * This provider does not open MariaDB itself.
  */
+function assessCloud(raw, now = Date.now()) {
+  if (!raw || !raw.paired) {
+    return {
+      provider: "cloud",
+      providerLabel: "Cloud sync",
+      available: false,
+      connection: "not-paired",
+      lastSyncAt: null,
+      lastSyncRelative: "Not paired",
+      lastSyncAbsolute: "—",
+      lagSeconds: null,
+      health: "unknown",
+      healthLabel: "Not paired",
+      message: "Cloud sync is not set up. Local backups stay on this computer.",
+      warning: null,
+      lastError: null,
+    };
+  }
+  const lastSyncAt = raw.lastSyncAt || null;
+  const lag = raw.lagSeconds == null ? null : Number(raw.lagSeconds);
+  let health = "red";
+  let healthLabel = "Offline";
+  if (raw.warning) {
+    health = "red";
+    healthLabel = "Catch-up risk";
+  } else if (raw.connection === "connected" || raw.connection === "replicating") {
+    if (lag == null) {
+      health = "amber";
+      healthLabel = "Checking";
+    } else if (lag <= 30) {
+      health = "green";
+      healthLabel = "In sync";
+    } else if (lag <= 3600) {
+      health = "amber";
+      healthLabel = "Lagging";
+    } else {
+      health = "red";
+      healthLabel = "Lagging";
+    }
+  } else if (raw.connection === "connecting") {
+    health = "amber";
+    healthLabel = "Connecting";
+  } else if (raw.connection === "suspended") {
+    health = "red";
+    healthLabel = "Suspended";
+  }
+  const lagText = lag == null ? "" : lag <= 1 ? " Lag under a second." : ` Lag ${lag}s.`;
+  const message = raw.warning || raw.lastError || `Hub link is ${raw.connection || "offline"}.${lagText}`;
+  return {
+    provider: "cloud",
+    providerLabel: "Cloud sync",
+    available: true,
+    connection: raw.connection || "offline",
+    lastSyncAt,
+    lastSyncRelative: lastSyncAt ? formatRelative(lastSyncAt, now) : "Never",
+    lastSyncAbsolute: formatAbsolute(lastSyncAt),
+    lagSeconds: lag,
+    health,
+    healthLabel,
+    message,
+    warning: raw.warning || null,
+    lastError: raw.lastError || null,
+    details: {
+      transport: "ssh-reverse-tunnel",
+      replication: "mariadb-gtid",
+      binlogFormat: "ROW",
+    },
+  };
+}
+
 class CloudBackupProvider {
-  constructor() {
+  constructor({ runtime } = {}) {
+    this.runtime = runtime || {};
     this.id = "cloud";
     this.label = "Cloud sync";
   }
@@ -15,39 +89,35 @@ class CloudBackupProvider {
   describeCapabilities() {
     return {
       id: "cloud",
-      available: false,
+      available: true,
       supportsFullBackup: false,
-      supportsIncremental: false,
-      plannedTransport: "mariadb-replication",
-      plannedFormat: "ROW",
-      plannedGtid: true,
+      supportsIncremental: true,
+      transport: "ssh-reverse-tunnel",
+      replication: "mariadb-gtid",
+      binlogFormat: "ROW",
     };
+  }
+
+  readRaw() {
+    const dir = this.runtime.dataDir;
+    if (!dir) return null;
+    const pairing = path.join(dir, "cloud-pairing.json");
+    const statusPath = path.join(dir, "cloud-status.json");
+    if (!fs.existsSync(pairing) && !fs.existsSync(statusPath)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(statusPath, "utf8"));
+    } catch (err) {
+      return { paired: fs.existsSync(pairing), connection: "connecting", lastSyncAt: null, lagSeconds: null };
+    }
   }
 
   async getStatus() {
-    return {
-      provider: "cloud",
-      providerLabel: this.label,
-      available: false,
-      lastBackupAt: null,
-      lastBackupRelative: "Never",
-      lastBackupAbsolute: "—",
-      health: "unknown",
-      healthLabel: "Not set up",
-      message: "Cloud sync is not set up. Backups stay on this computer for now.",
-      running: false,
-      lastError: null,
-      details: {
-        plannedTransport: "mariadb-replication",
-        binlogFormat: "ROW",
-        gtid: true,
-      },
-    };
+    return assessCloud(this.readRaw());
   }
 
   async runBackup() {
-    throw new Error("Cloud sync is not available yet.");
+    return this.getStatus();
   }
 }
 
-module.exports = { CloudBackupProvider };
+module.exports = { CloudBackupProvider, assessCloud };

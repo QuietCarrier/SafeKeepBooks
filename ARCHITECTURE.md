@@ -163,6 +163,55 @@ GitHub Actions (`.github/workflows/build.yml`) builds that rootfs once on Ubuntu
 - The bubblewrap sandbox is not a security boundary against the person sitting at the laptop. It is there so the app does not need root and does not see the rest of the filesystem as `/`.
 - Passwords for MariaDB and Valkey are generated on first start and stored mode 600 under `secrets/`.
 
+## Sync hub
+
+The hub is a separate tree in `server/`. A laptop stays the source of truth. The hub keeps a read-only copy so a lost laptop is not the only copy of the books, and so a later reporting server can read without dialling every shop.
+
+```
+laptop MariaDB (GTID, ROW, 14-day binlogs, 127.0.0.1)
+        ^
+        |  SSH reverse tunnel, outbound from the laptop
+        |
+hub sshd  ---- one Unix account and one key per customer
+        |
+        +-- MariaDB container, replicate-do-db = that customer's database
+        +-- gocryptfs mount: datadir + attachments
+```
+
+### One MariaDB container per customer
+
+A shared MariaDB cannot be crypto-shredded, because InnoDB mixes customers in one tablespace, and a crash or a bad `CHANGE MASTER` would take every replica down. systemd `mariadb@` instances would isolate the datadir but would still share one network namespace, one package upgrade, and one restart. A container (Podman or Docker; this repo uses Docker because that is what the build machine already runs, and Podman is the same OCI shape) gives each customer their own process, a 512 MB memory cap, and a volume that can be deleted on its own.
+
+Each replica is started with `innodb_buffer_pool_size=128M`, `max_connections=30`, `read_only=1`, `binlog_format=ROW`, and `replicate-do-db` set to the ERPNext database (`frontend`). TLS is required on the replication user. The replica follows `MASTER_USE_GTID=slave_pos` and checks the laptop certificate against the hub CA.
+
+Busy customers can be raised to 256 MB. A hundred replicas at 128 MB is 12.8 GB of buffer pools. Allow about 200 MB of real RSS each once the threads and the OS cache are counted, plus a 512 MB cap so one replica cannot grow without bound: 100 × 512 MB = 50 GB, inside a 64 GB server, with the rest for the OS. CPU is not the limit. Replication apply is single-threaded per customer and these are laptops, not shops running thousands of transactions a minute. Sixteen cores are enough. Disk planning is 15 GB per customer (database, attachments, short replica binlogs): 100 × 15 GB = 1.5 TB, leaving about 500 GB free on a 2 TB NVMe. Alert at 80 percent full.
+
+### gocryptfs, not LUKS
+
+LUKS is the faster block device, and it is the right choice if a replica later has to match a busy primary. It is a poor fit for a hundred independently shredded customers: each volume has a fixed size, each needs a loop device or an LVM volume, and destroying one key means a dm-crypt mapping that must not be confused with the other ninety-nine.
+
+gocryptfs encrypts one directory with one passphrase. The directory grows with the customer. The passphrase is that customer's key. Deleting it leaves ciphertext that cannot be mounted. MariaDB and the attachment tree for that customer live only under that mount. Other customers' mounts stay up. The cost is FUSE latency on the replica, which is acceptable because the replica is not the laptop's OLTP path.
+
+### Keys
+
+The hub has one 32-byte master key, mode 600, in the hub directory. Each customer's volume passphrase, replica root password, and replica client key are sealed with AES-GCM under that master key (`secret.sealed`). The plaintext passphrase exists on disk only while a volume is being mounted, in a mode-600 file that is overwritten and unlinked immediately afterwards.
+
+Crypto-shred is `remove-customer --shred`: unmount, overwrite `secret.sealed`, delete it. The gocryptfs directory can stay or be deleted; without the passphrase it does not decrypt. Back up `master.key` and the sealed files **separately** from the ciphertext, offline. Losing the master key loses every replica. The laptops are still the source of truth. Losing one sealed file loses only that customer's replica.
+
+The laptop's SSH private key and MariaDB server key are written once into the pairing file and are not kept on the hub. The operator has to get that file onto the laptop (the app data file `cloud-pairing.json`). If it is lost before import, add the customer again under a new id.
+
+### SSH reverse tunnel, not WireGuard
+
+WireGuard (kernel on the hub, wireguard-go on the laptop) gives a stable address and is the better long-term transport if customers roam across networks that break long-lived TCP. It is also a second daemon, a key and an address per peer, and a userspace implementation to ship inside the desktop app. Revoking one peer on a shared interface is easy to get wrong.
+
+SSH is already the transport rsync expects. The laptop opens an outbound session to the hub's sshd. `ssh -N -R 127.0.0.1:<port>:127.0.0.1:<local-mariadb>` publishes the laptop database on the hub's loopback only. No port is opened on the shop router. Each customer is a Unix account `le-<id>` with one key, `permitlisten` locked to that port, and a shell that only answers `status` or `rsync`. Suspending a customer truncates their `authorized_keys` and kills their sshd session. The other accounts are not in that file. Attachments are `rsync` over the same key, into the gocryptfs mount.
+
+The replica is configured with `MASTER_PORT` set to the tunnel port, not the laptop's real port. When the session drops, the replica's IO thread loses the connection even if the laptop MariaDB is still running. When the laptop dials back in, within the 14-day binlog window, GTID resumes. The status bar and `hubctl status` warn once the laptop has been offline for 12 of those 14 days.
+
+### Desktop status
+
+`server/laptop_agent.py` is the connector. The Electron main process starts it when `cloud-pairing.json` is present. It writes `cloud-status.json`. The cloud provider turns that into the second cluster on the status bar: connection, last sync, lag, and the retention warning. **Back up now** is still the local full backup. Cloud sync is continuous, not a second button.
+
 ## What has been run, and what has not
 
 The Linux bubblewrap path is the one this repository can prove: build the rootfs, start it, load the ERPNext login page under the status bar, and take a backup that updates the bar. See the README for the result of that run.
@@ -173,4 +222,4 @@ Not yet run on real hardware:
 - macOS Lima / Virtualization.framework, including Apple Silicon.
 - Code signing (Authenticode, Apple Developer ID). Unsigned installers will be warned about by Windows SmartScreen and macOS Gatekeeper.
 - A second edition that compiles an extra app such as HRMS. The manifest and the `bench get-app` step are in the build; the default image only adds MariaDB and Valkey on top of the official ERPNext image.
-- Replica connection to a central MariaDB. The configuration is in place; the network path is not.
+- A laptop on another network. The hub path below was proved with two containers on this host. The packets still went through SSH, but not through a customer firewall.

@@ -1,6 +1,7 @@
 "use strict";
 
 const { app, BrowserWindow, Menu, ipcMain, shell, session } = require("electron");
+const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { createBackupProvider } = require("./backup/provider");
@@ -57,6 +58,35 @@ const runtime = createRuntime({
 let mainWindow = null;
 let quitting = false;
 let backupInFlight = null;
+let cloudAgent = null;
+
+function startCloudAgent() {
+  if (!runtime.dataDir) return;
+  const pairing = path.join(runtime.dataDir, "cloud-pairing.json");
+  const script = path.join(DEV_ROOT, "server", "laptop_agent.py");
+  if (!fs.existsSync(pairing) || !fs.existsSync(script)) return;
+  const attachments = path.join(runtime.dataDir, "sites", "frontend", "private", "files");
+  fs.mkdirSync(attachments, { recursive: true });
+  cloudAgent = spawn(
+    "python3",
+    [
+      script,
+      "--pairing", pairing,
+      "--status", path.join(runtime.dataDir, "cloud-status.json"),
+      "--attachments", attachments,
+      "--mysql-port", "18422",
+    ],
+    {
+      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
+      stdio: "ignore",
+    }
+  );
+}
+
+function stopCloudAgent() {
+  if (cloudAgent && cloudAgent.exitCode === null) cloudAgent.kill("SIGTERM");
+  cloudAgent = null;
+}
 
 function versionLine() {
   const text = runtime.rootfs ? loadRuntimeVersion(runtime.rootfs) : "";
@@ -72,11 +102,10 @@ function versionLine() {
 async function snapshot() {
   const state = (await runtime.readState()) || {};
   const ports = (await runtime.readPorts()) || {};
-  const provider = createBackupProvider(edition.backup && edition.backup.provider, {
-    runtime,
-    thresholds: edition.backup,
-  });
-  const backup = await provider.getStatus();
+  const local = createBackupProvider("local", { runtime, thresholds: edition.backup });
+  const cloud = createBackupProvider("cloud", { runtime, thresholds: edition.backup });
+  const backup = await local.getStatus();
+  const cloudStatus = await cloud.getStatus();
   let phase = state.phase || "starting";
   let message = state.message || "";
   if (!runtime.available()) {
@@ -98,6 +127,7 @@ async function snapshot() {
     siteReady: await runtime.siteReady(),
     version: versions.erpnext || state.version || "",
     backup,
+    cloud: cloudStatus,
   };
 }
 
@@ -248,6 +278,7 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   if (runtime.available()) runtime.start();
+  startCloudAgent();
   setInterval(broadcast, 1000);
 });
 
@@ -286,6 +317,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   event.preventDefault();
   quitting = true;
+  stopCloudAgent();
   runtime.stop().finally(() => app.quit());
 });
 
