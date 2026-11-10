@@ -160,7 +160,7 @@ async function snapshot() {
   let message = state.message || "";
   if (!runtime.available()) {
     phase = "error";
-    message = "The ERPNext runtime is not installed. Build it with scripts/build.sh, or reinstall Logic Ethos ERP.";
+    message = "The SafeKeepBooks runtime is not installed. Build it with scripts/build.sh, or reinstall SafeKeepBooks.";
   } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
     phase = "error";
     message = message || `The backend stopped (exit ${runtime.exitCode}).`;
@@ -390,7 +390,7 @@ app.whenReady().then(() => {
   app.setAboutPanelOptions({
     applicationName: edition.productName,
     applicationVersion: versions.erpnext || app.getVersion(),
-    copyright: `Copyright © ${new Date().getFullYear()} ${edition.publisher}. ERPNext and Frappe are GPL-3.0.`,
+    copyright: `Copyright © ${new Date().getFullYear()} ${edition.publisher}. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.`,
   });
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === "notifications" || permission === "clipboard-sanitized-write");

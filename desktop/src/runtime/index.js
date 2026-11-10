@@ -57,11 +57,11 @@ function createRuntime({ edition, resourcesPath, devRoot }) {
 
 function defaultDataDir() {
   if (process.env.XDG_DATA_HOME && process.platform === "linux") {
-    return path.join(process.env.XDG_DATA_HOME, "logicethos-erp");
+    return path.join(process.env.XDG_DATA_HOME, "safekeepbooks");
   }
-  if (process.platform === "linux") return path.join(os.homedir(), ".local", "share", "logicethos-erp");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Logic Ethos ERP");
-  return path.join(process.env.APPDATA || os.homedir(), "Logic Ethos ERP");
+  if (process.platform === "linux") return path.join(os.homedir(), ".local", "share", "safekeepbooks");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "SafeKeepBooks");
+  return path.join(process.env.APPDATA || os.homedir(), "SafeKeepBooks");
 }
 
 module.exports = { createRuntime, defaultDataDir };

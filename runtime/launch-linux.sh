@@ -44,7 +44,7 @@ if [[ -z "$BWRAP" ]]; then
   BWRAP="$(command -v bwrap || true)"
 fi
 if [[ -z "$BWRAP" ]]; then
-  echo "bubblewrap (bwrap) is required. Install the bubblewrap package, or use the Logic Ethos .deb which depends on it." >&2
+  echo "bubblewrap (bwrap) is required. Install the bubblewrap package, or use the SafeKeepBooks .deb which depends on it." >&2
   exit 1
 fi
 
@@ -62,12 +62,12 @@ if [[ -r /etc/resolv.conf ]]; then
 else
   printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
 fi
-printf '127.0.0.1 localhost logicethos-erp\n::1 localhost\n' > "$DATA/hosts"
+printf '127.0.0.1 localhost safekeepbooks\n::1 localhost\n' > "$DATA/hosts"
 
 enter() {
   exec "$BWRAP" \
     --unshare-user --uid 1000 --gid 0 \
-    --unshare-uts --hostname logicethos-erp \
+    --unshare-uts --hostname safekeepbooks \
     --unshare-pid --unshare-ipc \
     --die-with-parent \
     --bind "$ROOTFS" / \

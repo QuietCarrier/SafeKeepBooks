@@ -1,10 +1,10 @@
 {
   "id": "example-custom",
-  "productName": "Harbour Workshops ERP",
+  "productName": "Harbour Workshops",
   "publisher": "Harbour Workshops Ltd",
-  "appId": "ltd.harbourworkshops.erp",
+  "appId": "uk.co.harbourworkshops.books",
   "tagline": "Workshop jobs, stock and accounts",
-  "description": "Example of a second edition. Renames the product and bakes in Frappe HR. Build with: ./scripts/build.sh --edition editions/example-custom.json",
+  "description": "Example of a second edition. Renames the window and adds the hrms app. Build with: ./scripts/build.sh --edition editions/example-custom.json",
   "releaseTrack": "16",
   "versions": {
     "erpnext": null

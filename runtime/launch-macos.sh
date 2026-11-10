@@ -20,13 +20,13 @@ done
 
 LIMA="${LOGICETHOS_LIMA:-$(command -v limactl || true)}"
 if [[ -z "$LIMA" ]]; then
-  echo "limactl is not on PATH. The Logic Ethos macOS app bundles it; a source checkout needs Lima installed." >&2
+  echo "limactl is not on PATH. The SafeKeepBooks macOS app bundles it; a source checkout needs Lima installed." >&2
   exit 1
 fi
 
-NAME="logicethos-erp"
+NAME="SafeKeepBooks"
 TEMPLATE="$(cd "$(dirname "$0")" && pwd)/lima.yaml.template"
-WORK="${DATA:-$HOME/Library/Application Support/Logic Ethos ERP}"
+WORK="${DATA:-$HOME/Library/Application Support/SafeKeepBooks}"
 mkdir -p "$WORK"
 INSTANCE_YAML="$WORK/lima.yaml"
 sed "s#__ROOTFS_TAR__#${ROOTFS_TAR}#g" "$TEMPLATE" > "$INSTANCE_YAML"

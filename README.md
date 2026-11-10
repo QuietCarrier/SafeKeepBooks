@@ -1,12 +1,14 @@
-# Logic Ethos ERP
+# SafeKeepBooks
 
-Desktop ERPNext for small UK businesses, published by Logic Ethos Ltd.
+SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.
 
-A customer downloads one installer. The app opens a window, asks who the administrator is, and shows ERPNext. It does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis. MariaDB, Valkey (Redis-compatible), Python, Node and the Frappe site are inside a Linux rootfs that the app starts itself.
+A customer downloads one installer. The app opens a window, asks who the administrator is, and shows the books. It does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis. MariaDB, Valkey (Redis-compatible), Python, Node and the site are inside a Linux rootfs that the app starts itself.
 
 A thin status line sits at the top of the window: last backup, cloud sync (Synced, Syncing, Offline, or Not set up), and whether a recovery key is confirmed. A coloured dot is green when the backup is recent, amber when it is overdue or the cloud is offline, and red when a backup has never succeeded or the last one failed. Click the line to open Backup. That dialog holds Back up now, Sync to cloud now, the backup folder, Restore from cloud, recent backups, and the recovery phrase or YubiKey. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
 
 ERPNext and Frappe are GPL-3.0. This repository is GPL-3.0 for the same reason. See `LICENSE` and `NOTICE`.
+
+ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
 
 ## Run a build you already have
 
@@ -18,9 +20,22 @@ npm install
 npm start
 ```
 
-Company data is stored in `~/.local/share/logicethos-erp` (or `$XDG_DATA_HOME/logicethos-erp`). Reinstalling or upgrading the app does not delete it. Set `LOGICETHOS_DATA_DIR` to put it somewhere else, and `LOGICETHOS_ROOTFS` if the rootfs is not at `build/rootfs`.
+Company data is stored in `~/.local/share/safekeepbooks` (or `$XDG_DATA_HOME/safekeepbooks`). Reinstalling or upgrading the app does not delete it. Set `LOGICETHOS_DATA_DIR` to put it somewhere else, and `LOGICETHOS_ROOTFS` if the rootfs is not at `build/rootfs`. The installed program lives in `~/.local/lib/safekeepbooks`.
 
-The first window asks for the administrator. ERPNext then asks for the company and chart of accounts; choose **United Kingdom**. Creating the site takes a few minutes and only happens once.
+The first window asks for the administrator. The desk then asks for the company and chart of accounts; choose **United Kingdom**. Creating the site takes a few minutes and only happens once.
+
+## Build and install on Ubuntu
+
+Docker is required to **build**. It is not required to install or run SafeKeepBooks.
+
+```bash
+./scripts/build.sh --edition editions/logic-ethos-uk.json
+./scripts/package.sh
+tar -I zstd -xf dist/SafeKeepBooks-linux-x64-installer.tar.zst -C dist
+dist/safekeepbooks-linux-installer/install-linux.sh
+```
+
+`./scripts/package.sh` also writes `safekeepbooks.deb` and `safekeepbooks.AppImage` under `dist/`. The `.deb` is the shell and depends on `bubblewrap`. The tar is the full install because it also carries the runtime. `install-linux.sh` adds a menu entry for the current user and does not need root. Start it from the menu, or run `~/.local/bin/safekeepbooks`.
 
 ## Build the runtime
 
@@ -42,7 +57,7 @@ A different product is the same command with another manifest:
 ./scripts/build.sh --edition editions/example-custom.json
 ```
 
-`editions/example-custom.json` renames the window and adds Frappe HR. Extra apps are compiled in the image; the default edition does not, because ERPNext is already in the official image.
+`editions/example-custom.json` renames the window and adds the hrms app. Extra apps are compiled in the image; the default edition does not, because the books application is already in the base image.
 
 Pin a release in any of these ways. The first one that is set wins:
 
@@ -65,7 +80,7 @@ From a machine with the rootfs already built:
 
 | OS | What the script produces | Customer install |
 | --- | --- | --- |
-| Linux | `dist/LogicEthos-ERP-linux-x64-installer.tar.zst`, plus a `.deb` and an AppImage of the shell | Unpack the tar and run `./install-linux.sh`. That installs a menu entry for the current user. No root. The `.deb` depends on `bubblewrap` and is the Electron shell; the tar is the full install because it also carries the runtime. |
+| Linux | `dist/SafeKeepBooks-linux-x64-installer.tar.zst`, plus `safekeepbooks.deb` and `safekeepbooks.AppImage` | Unpack the tar and run `install-linux.sh`. That installs a menu entry for the current user under `~/.local/lib/safekeepbooks`. No root. The `.deb` depends on `bubblewrap` and is the shell; the tar is the full install because it also carries the runtime. |
 | Windows | NSIS `.exe` and `.msi` (when `package.sh` is run on Windows, or by CI) | One administrator prompt the first time, so WSL2 can be enabled. A reboot if Windows asks. The app imports the rootfs with `wsl --import`. |
 | macOS | `.dmg` (when run on macOS, or by CI) | macOS 13 or newer. Lima starts the rootfs with Apple's Virtualization framework. No Docker Desktop. |
 

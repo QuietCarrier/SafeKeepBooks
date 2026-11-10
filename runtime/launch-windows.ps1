@@ -13,15 +13,15 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Distro = "LogicEthosERP"
-$InstallDir = Join-Path $env:LOCALAPPDATA "Logic Ethos ERP"
+$Distro = "SafeKeepBooks"
+$InstallDir = Join-Path $env:LOCALAPPDATA "SafeKeepBooks"
 $VhdxDir = Join-Path $InstallDir "wsl"
 $ExportDir = Join-Path $InstallDir "backups"
 
 function Require-Wsl {
     $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
     if (-not $wsl) {
-        throw "WSL is not installed. Re-run the Logic Ethos installer, approve the administrator prompt, and reboot if Windows asks."
+        throw "WSL is not installed. Re-run the SafeKeepBooks installer, approve the administrator prompt, and reboot if Windows asks."
     }
 }
 

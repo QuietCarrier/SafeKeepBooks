@@ -1,8 +1,8 @@
 {
   "id": "logic-ethos-uk",
-  "productName": "Logic Ethos ERP",
+  "productName": "SafeKeepBooks",
   "publisher": "Logic Ethos Ltd",
-  "appId": "ltd.logicethos.erp",
+  "appId": "uk.co.logicethos.safekeepbooks",
   "tagline": "Accounts, stock and operations for UK businesses",
   "releaseTrack": "latest",
   "versions": {

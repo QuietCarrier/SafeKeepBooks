@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Install Logic Ethos ERP for the current user. No root, no Docker.
+# Install SafeKeepBooks for the current user. No root, no Docker.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DEST="${LOGICETHOS_PREFIX:-${XDG_DATA_HOME:-$HOME/.local}/lib/logicethos-erp}"
+DEST="${LOGICETHOS_PREFIX:-$HOME/.local/lib/safekeepbooks}"
 BIN_DIR="${HOME}/.local/bin"
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 EDITION="$HERE/edition.json"
@@ -21,31 +21,36 @@ elif [[ -f "$HERE/runtime/logicethos-runtime.tar" ]]; then
   tar -C "$DEST/rootfs" -xf "$HERE/runtime/logicethos-runtime.tar"
 fi
 
-NAME="Logic Ethos ERP"
+NAME="SafeKeepBooks"
 if [[ -f "$EDITION" ]]; then
   NAME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["productName"])' "$EDITION")"
 fi
 
-cat > "$BIN_DIR/logicethos-erp" <<EOF
+cat > "$BIN_DIR/safekeepbooks" <<EOF
 #!/bin/sh
 export LOGICETHOS_ROOTFS="$DEST/rootfs"
 export LOGICETHOS_EDITION="$DEST/edition.json"
-exec "$DEST/app/logicethos-erp" "\$@"
+exec "$DEST/app/safekeepbooks" "\$@"
 EOF
-chmod +x "$BIN_DIR/logicethos-erp"
+chmod +x "$BIN_DIR/safekeepbooks"
 if [[ -f "$EDITION" ]]; then
   cp "$EDITION" "$DEST/edition.json"
 fi
+if [[ -f "$HERE/safekeepbooks.png" ]]; then
+  mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+  cp "$HERE/safekeepbooks.png" "$DEST/safekeepbooks.png"
+fi
 
-cat > "$APP_DIR/logicethos-erp.desktop" <<EOF
+cat > "$APP_DIR/safekeepbooks.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$NAME
-Comment=Accounts, stock and operations
-Exec=$BIN_DIR/logicethos-erp
+Comment=SafeKeepBooks, built on ERPNext
+Exec=$BIN_DIR/safekeepbooks
+Icon=$DEST/safekeepbooks.png
 Terminal=false
 Categories=Office;
-StartupWMClass=logicethos-erp
+StartupWMClass=safekeepbooks
 EOF
 
 if command -v update-desktop-database >/dev/null 2>&1; then
@@ -53,5 +58,6 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 echo "Installed $NAME"
-echo "Start it from your app menu, or run: $BIN_DIR/logicethos-erp"
-echo "Company data is kept in \${XDG_DATA_HOME:-\$HOME/.local/share}/logicethos-erp and is not replaced by this installer."
+echo "Start it from your app menu, or run: $BIN_DIR/safekeepbooks"
+echo "The program is in $DEST"
+echo "Company data is kept in \${XDG_DATA_HOME:-\$HOME/.local/share}/safekeepbooks and is not replaced by this installer."

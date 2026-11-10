@@ -1,9 +1,9 @@
 {
-  "name": "logicethos-erp",
-  "productName": "Logic Ethos ERP",
+  "name": "safekeepbooks",
+  "productName": "SafeKeepBooks",
   "version": "1.0.0",
   "private": true,
-  "description": "Desktop ERPNext for UK businesses, published by Logic Ethos Ltd",
+  "description": "SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.",
   "author": "Logic Ethos Ltd",
   "license": "GPL-3.0-only",
   "main": "src/main.js",

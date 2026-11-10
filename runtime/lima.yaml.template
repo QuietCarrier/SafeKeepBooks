@@ -1,4 +1,4 @@
-# Lima instance for Logic Ethos ERP on macOS.
+# Lima instance for SafeKeepBooks on macOS.
 # vmType vz uses Apple Virtualization.framework (macOS 13+), not Docker Desktop.
 # Replace __ROOTFS_TAR__ before `limactl create`. The tar is a flattened
 # userspace; Lima still supplies the kernel. Data is the VM disk (/data), and
@@ -15,7 +15,7 @@ images:
   - location: "__ROOTFS_TAR__"
     arch: "x86_64"
 mounts:
-  - location: "~/Library/Application Support/Logic Ethos ERP/backups"
+  - location: "~/Library/Application Support/SafeKeepBooks/backups"
     destination: /export
     writable: true
 provision:

@@ -77,7 +77,7 @@ function compactAge(iso) {
 
 function apply(snap) {
   lastSnap = snap;
-  document.title = snap.productName || "Logic Ethos ERP";
+  document.title = snap.productName || "SafeKeepBooks";
   const backup = snap.backup || {};
   const cloud = snap.cloud || {};
   const recovery = snap.recovery || {};

@@ -71,7 +71,7 @@ class MacRuntime {
 
   async _limaJson(file) {
     try {
-      const text = await run("limactl", ["shell", "logicethos-erp", "--", "cat", file]);
+      const text = await run("limactl", ["shell", "SafeKeepBooks", "--", "cat", file]);
       return text ? JSON.parse(text) : {};
     } catch (err) {
       return {};
@@ -91,7 +91,7 @@ class MacRuntime {
     try {
       await run("limactl", [
         "shell",
-        "logicethos-erp",
+        "SafeKeepBooks",
         "--",
         "test",
         "-f",

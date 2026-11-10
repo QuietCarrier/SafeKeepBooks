@@ -1,6 +1,8 @@
 # Architecture
 
-Logic Ethos ERP is a desktop distribution of ERPNext for small UK businesses. The customer installs one application. They are not asked to install Docker Desktop, Python, Node, MariaDB or Redis.
+SafeKeepBooks, built on ERPNext, is a desktop application for small UK businesses, published by Logic Ethos Ltd. The customer installs one application. They are not asked to install Docker Desktop, Python, Node, MariaDB or Redis.
+
+ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
 
 ## Decision
 
@@ -51,10 +53,12 @@ MariaDB listens on `127.0.0.1` only. nginx is the only process the window talks 
 
 ## Data, and what an upgrade is allowed to touch
 
-Linux data directory: `$XDG_DATA_HOME/logicethos-erp` or `~/.local/share/logicethos-erp`
+Linux install directory: `~/.local/lib/safekeepbooks`
+
+Linux data directory: `$XDG_DATA_HOME/safekeepbooks` or `~/.local/share/safekeepbooks`
 
 ```
-logicethos-erp/
+safekeepbooks/
   mariadb/                 InnoDB files and binlogs
   redis/                   Valkey AOF and dump (queues and cache, not the books)
   sites/                   Frappe sites, uploaded files, and bench backups
@@ -66,9 +70,9 @@ logicethos-erp/
   release-marker           edition + ERPNext + Frappe versions last migrated
 ```
 
-Windows keeps that tree on the ext4 volume inside the WSL distro (`%LOCALAPPDATA%\Logic Ethos ERP\wsl`). MariaDB on DrvFs (`C:\...` via `/mnt/c`) corrupts under load, so the database is not placed on the Windows filesystem. Logical backups are what you copy out.
+Windows keeps that tree on the ext4 volume inside the WSL distro named `SafeKeepBooks` (`%LOCALAPPDATA%\SafeKeepBooks\wsl`). MariaDB on DrvFs (`C:\...` via `/mnt/c`) corrupts under load, so the database is not placed on the Windows filesystem. Logical backups are what you copy out.
 
-macOS keeps it on the Lima disk for the same reason. The Lima template mounts `~/Library/Application Support/Logic Ethos ERP/backups` so a finished backup can be copied to the host.
+macOS keeps it on the Lima disk for the same reason. The Lima VM is named `SafeKeepBooks`. The Lima template mounts `~/Library/Application Support/SafeKeepBooks/backups` so a finished backup can be copied to the host.
 
 An application upgrade replaces the rootfs (or the WSL/Lima image of it) and never the data directory. On the next start the supervisor compares `/opt/logicethos/VERSION` with `release-marker`. If ERPNext, Frappe or the edition id changed, it runs `bench backup --with-files` and then `bench --site <site> migrate`. A failed migrate leaves the marker unchanged, leaves the backup in `sites/<site>/private/backups/`, and does not start the web server. Restore with:
 

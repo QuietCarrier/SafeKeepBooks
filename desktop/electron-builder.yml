@@ -1,6 +1,7 @@
-appId: ltd.logicethos.erp
-productName: Logic Ethos ERP
-copyright: Copyright © Logic Ethos Ltd. ERPNext and Frappe are licensed under GPL-3.0.
+appId: uk.co.logicethos.safekeepbooks
+productName: SafeKeepBooks
+executableName: safekeepbooks
+copyright: Copyright © Logic Ethos Ltd. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
 directories:
   output: ../dist
   buildResources: assets
@@ -27,22 +28,22 @@ linux:
     - AppImage
   category: Office
   maintainer: Logic Ethos Ltd
-  synopsis: Desktop ERPNext for UK businesses
-  description: Accounts, stock and operations, with MariaDB, Redis-compatible Valkey and ERPNext bundled. No Docker Desktop required.
-  artifactName: LogicEthos-ERP-${version}-linux-${arch}.${ext}
+  synopsis: Accounts, stock and operations for UK businesses
+  description: SafeKeepBooks, built on ERPNext. MariaDB and Redis-compatible Valkey are bundled. No Docker Desktop required.
+  artifactName: safekeepbooks.${ext}
   depends:
     - bubblewrap
 win:
   target:
     - nsis
     - msi
-  artifactName: LogicEthos-ERP-${version}-windows-${arch}.${ext}
+  artifactName: SafeKeepBooks-${version}-windows-${arch}.${ext}
   signAndEditExecutable: false
 mac:
   target:
     - dmg
   category: public.app-category.business
-  artifactName: LogicEthos-ERP-${version}-mac-${arch}.${ext}
+  artifactName: SafeKeepBooks-${version}-mac-${arch}.${ext}
   identity: null
 nsis:
   oneClick: true

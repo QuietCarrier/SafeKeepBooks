@@ -62,7 +62,7 @@ class WindowsRuntime {
     return new Promise((resolve, reject) => {
       const child = spawn(
         "wsl.exe",
-        ["-d", "LogicEthosERP", "-u", "frappe", "--", "/bin/bash", "-lc", "umask 077; cat > /data/setup-request.json"],
+        ["-d", "SafeKeepBooks", "-u", "frappe", "--", "/bin/bash", "-lc", "umask 077; cat > /data/setup-request.json"],
         { stdio: ["pipe", "pipe", "pipe"] }
       );
       let output = "";
@@ -87,7 +87,7 @@ class WindowsRuntime {
 
   async _cat(file) {
     try {
-      const text = await run(["-Command", `wsl.exe -d LogicEthosERP -u frappe -- /bin/cat ${file}`]);
+      const text = await run(["-Command", `wsl.exe -d SafeKeepBooks -u frappe -- /bin/cat ${file}`]);
       return text ? JSON.parse(text) : {};
     } catch (err) {
       return {};
@@ -107,7 +107,7 @@ class WindowsRuntime {
     try {
       await run([
         "-Command",
-        `wsl.exe -d LogicEthosERP -u frappe -- /bin/test -f /data/sites/${this.siteName}/site_config.json`,
+        `wsl.exe -d SafeKeepBooks -u frappe -- /bin/test -f /data/sites/${this.siteName}/site_config.json`,
       ]);
       return true;
     } catch (err) {
