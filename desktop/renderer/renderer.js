@@ -15,6 +15,9 @@ const cloudPill = document.getElementById("cloud-pill");
 const progress = document.getElementById("progress");
 const progressTitle = document.getElementById("progress-title");
 const progressBody = document.getElementById("progress-body");
+const welcome = document.getElementById("welcome");
+const restoreCard = document.getElementById("restore");
+const restoredCard = document.getElementById("restored");
 const setup = document.getElementById("setup");
 const formError = document.getElementById("form-error");
 const errorCard = document.getElementById("error");
@@ -36,12 +39,14 @@ let loadedUrl = "";
 let lastPhase = "";
 let recoveryOffered = false;
 let recoveryStep = "phrase";
+let firstRun = "welcome";
 
 function show(el, on) {
   el.hidden = !on;
 }
 
 function apply(snap) {
+  lastSnap = snap;
   document.title = snap.productName || "Logic Ethos ERP";
   productName.textContent = snap.productName || "Logic Ethos ERP";
   tagline.textContent = snap.tagline || "";
@@ -71,22 +76,26 @@ function apply(snap) {
   cloudPill.title = cloud.message || "";
   const recovery = snap.recovery || {};
   const unconfirmed = !recovery.confirmed;
-  recoveryBanner.hidden = !unconfirmed;
+  recoveryBanner.hidden = !unconfirmed || !snap.siteReady;
   recoveryBannerText.textContent = recovery.warning || "If you lose the phrase and every YubiKey, nobody can restore your data.";
-  if (unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
+  if (snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
     recoveryOffered = true;
     openRecovery();
   }
 
-  const showForm = snap.phase === "needs-setup" || (snap.phase === "error" && !snap.siteReady);
+  const choosing = snap.phase === "needs-setup" || (snap.phase === "error" && !snap.siteReady);
+  if (snap.restored && firstRun === "welcome") firstRun = "done";
   const showError = snap.phase === "error" && snap.siteReady;
-  const showProgress = !showForm && !showError && snap.phase !== "running";
-  show(setup, showForm);
+  const showProgress = !choosing && !showError && snap.phase !== "running";
+  show(welcome, choosing && firstRun === "welcome");
+  show(setup, choosing && firstRun === "create");
+  show(restoreCard, choosing && (firstRun === "restore" || firstRun === "unlock" || firstRun === "progress"));
+  show(restoredCard, choosing && firstRun === "done");
   show(errorCard, showError);
   show(progress, showProgress);
   document.body.classList.toggle("mode-running", snap.phase === "running");
 
-  if (showForm && snap.phase === "error" && snap.backendMessage) {
+  if (choosing && firstRun === "create" && snap.phase === "error" && snap.backendMessage) {
     formError.hidden = false;
     formError.textContent = snap.backendMessage;
   } else if (snap.phase !== "error") {
@@ -146,6 +155,149 @@ document.getElementById("retry").addEventListener("click", async () => {
   apply(await window.logicethos.retry());
 });
 document.getElementById("logs").addEventListener("click", () => window.logicethos.openLogs());
+
+document.getElementById("choose-new").addEventListener("click", () => {
+  firstRun = "create";
+  applyLast();
+});
+document.getElementById("setup-back").addEventListener("click", () => {
+  firstRun = "welcome";
+  applyLast();
+});
+document.getElementById("choose-restore").addEventListener("click", () => {
+  firstRun = "restore";
+  showRestoreStep("signin");
+  applyLast();
+});
+document.getElementById("restore-back").addEventListener("click", () => {
+  if (firstRun === "unlock") {
+    firstRun = "restore";
+    showRestoreStep("signin");
+  } else if (firstRun !== "progress") {
+    firstRun = "welcome";
+  }
+  applyLast();
+});
+
+function showRestoreStep(step) {
+  document.getElementById("restore-signin").hidden = step !== "signin";
+  document.getElementById("restore-unlock").hidden = step !== "unlock";
+  document.getElementById("restore-yubikey").hidden = step !== "unlock";
+  document.getElementById("restore-steps").hidden = step !== "progress";
+  document.getElementById("restore-title").textContent = step === "unlock"
+    ? "Unlock your books"
+    : step === "progress" ? "Restoring this computer" : "Sign in";
+  document.getElementById("restore-lead").textContent = step === "unlock"
+    ? "The recovery phrase or a YubiKey decrypts the download on this computer. The hub never receives it."
+    : "This password only lets the hub know which account to send. It does not decrypt your books.";
+  document.getElementById("restore-next").textContent = step === "unlock" ? "Restore this computer" : "Continue";
+  document.getElementById("restore-next").hidden = step === "progress";
+  document.getElementById("restore-back").hidden = step === "progress";
+}
+
+function renderRestore(payload) {
+  const list = document.getElementById("restore-steps");
+  list.replaceChildren();
+  for (const step of payload.steps || []) {
+    const item = document.createElement("li");
+    item.className = "is-" + (step.state || "waiting");
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.textContent = step.state === "done" ? "✓" : step.state === "error" ? "!" : step.state === "active" ? "…" : "·";
+    const copy = document.createElement("div");
+    copy.textContent = step.label;
+    if (step.detail) {
+      const detail = document.createElement("span");
+      detail.className = "detail";
+      detail.textContent = step.detail;
+      copy.appendChild(detail);
+    }
+    item.append(mark, copy);
+    list.appendChild(item);
+  }
+  if (payload.error) {
+    const error = document.getElementById("restore-error");
+    error.hidden = false;
+    error.textContent = payload.error;
+  }
+}
+
+window.logicethos.onRestoreProgress((payload) => {
+  firstRun = payload.done ? "done" : "progress";
+  if (!payload.done) showRestoreStep("progress");
+  renderRestore(payload);
+  if (payload.done && payload.result) {
+    const names = (payload.result.revoked || []).length;
+    document.getElementById("restored-body").textContent = names
+      ? `The books were decrypted on this computer. ${names === 1 ? "The other computer was signed out" : names + " other computers were signed out"}. This computer will keep uploading ciphertext.`
+      : "The books were decrypted on this computer. This computer will keep uploading ciphertext, and the hub still cannot read it.";
+  }
+  applyLast();
+});
+
+document.getElementById("restore").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = document.getElementById("restore-error");
+  error.hidden = true;
+  if (firstRun === "restore") {
+    firstRun = "unlock";
+    showRestoreStep("unlock");
+    applyLast();
+    return;
+  }
+  if (firstRun !== "unlock") return;
+  const hostField = document.getElementById("restore-host").value.trim();
+  let host = hostField;
+  let port = 2222;
+  if (host.includes(":")) {
+    const split = host.split(":");
+    host = split[0];
+    port = Number(split[1]) || 2222;
+  }
+  const phrase = document.getElementById("restore-phrase").value.trim();
+  if (phrase.split(/\s+/).length < 12) {
+    error.hidden = false;
+    error.textContent = "Enter the 24-word recovery phrase. The account password is not enough to decrypt the books.";
+    return;
+  }
+  firstRun = "progress";
+  showRestoreStep("progress");
+  document.getElementById("restore-next").disabled = true;
+  applyLast();
+  try {
+    await window.logicethos.restoreCloud({
+      host,
+      port,
+      customerId: document.getElementById("restore-customer").value.trim().toLowerCase(),
+      accountPassword: document.getElementById("restore-password").value,
+      deviceLabel: document.getElementById("restore-device").value.trim(),
+      phrase,
+      revokeOthers: document.getElementById("restore-revoke").checked,
+    });
+    document.getElementById("restore-phrase").value = "";
+    document.getElementById("restore-password").value = "";
+    firstRun = "done";
+    applyLast();
+  } catch (err) {
+    error.hidden = false;
+    error.textContent = err.message || "Restore failed";
+    document.getElementById("restore-next").hidden = false;
+    document.getElementById("restore-next").disabled = false;
+    document.getElementById("restore-next").textContent = "Try again";
+    document.getElementById("restore-back").hidden = false;
+  }
+});
+document.getElementById("restore-yubikey").addEventListener("click", async () => {
+  const error = document.getElementById("restore-error");
+  const result = await window.logicethos.probeYubikey();
+  error.hidden = false;
+  error.textContent = (result && result.message) || "No YubiKey responded. The recovery phrase still unlocks this computer.";
+});
+
+let lastSnap = null;
+function applyLast() {
+  if (lastSnap) apply(lastSnap);
+}
 
 function recoveryFail(message) {
   recoveryError.hidden = !message;

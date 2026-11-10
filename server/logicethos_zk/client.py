@@ -74,6 +74,12 @@ class SshHubClient:
             objects = [item for item in objects if item["kind"] == kind]
         return objects
 
+    def devices(self) -> list[dict]:
+        return json.loads(self._ssh(["devices"]).stdout.decode())
+
+    def revoke(self, device_id: str) -> list[dict]:
+        return json.loads(self._ssh(["revoke", device_id]).stdout.decode())
+
 
 class HubClient:
     """Talks to the ciphertext store. Transport auth is the caller's problem."""

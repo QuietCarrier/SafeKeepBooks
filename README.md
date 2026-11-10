@@ -93,7 +93,7 @@ The edition file can change those hours (`backup.greenHours`, `backup.amberHours
 
 The bar shows two providers (`desktop/src/backup/provider.js`). **This computer** is a full `bench backup`. **Cloud sync** is the last encrypted upload and how far behind the hub is. The laptop MariaDB keeps row-based binary logs, GTID, a stable `server_id`, 14-day retention, and crash-safe flush, and it listens on `127.0.0.1` only. Those logs are encrypted on the laptop and pushed out. The hub never opens the database.
 
-On first launch the app creates a data key and shows a 24-word recovery phrase once. You confirm three of the words. After that the phrase is wiped from the computer. You can also enrol more than one YubiKey; either the phrase or any enrolled key restores the data. **If you lose the phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.**
+On a new computer the first screen offers two paths. **Create a new company** makes an empty set of books and a data key, then shows a 24-word recovery phrase once. You confirm three of the words. After that the phrase is wiped from the computer. **Restore from cloud** signs in with the account password (transport only), unlocks with the recovery phrase or a YubiKey, downloads the encrypted backup, binlogs and attachments, decrypts them on this computer, and rebuilds the company. The other computers can be signed out. You can also enrol more than one YubiKey; either the phrase or any enrolled key restores the data. **If you lose the phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.** The account password cannot decrypt anything either.
 
 ## Sync hub
 
@@ -109,7 +109,7 @@ python3 -m logicethos_hub status harbour
 python3 -m logicethos_hub suspend-customer harbour
 ```
 
-`harbour.pair.json` is an SSH transport key. It can upload and download ciphertext. It cannot decrypt it. Put it on the laptop as `cloud-pairing.json` inside the app data directory. The data key is created on the laptop and is not in that file.
+`add-customer` prints an account password once. That password signs a new computer in. It is not stored on the hub, and it is not the recovery phrase. `harbour.pair.json` is an SSH transport key for the first computer. It can upload and download ciphertext. It cannot decrypt it. Put it on that laptop as `cloud-pairing.json` inside the app data directory. A replacement computer does not need that file: it signs in with the account password and gets its own key.
 
 To rehearse two customers, a disconnect, and a restore onto a fresh database:
 
@@ -117,7 +117,7 @@ To rehearse two customers, a disconnect, and a restore onto a fresh database:
 python3 server/prove_zk.py
 ```
 
-The script checks that hub objects do not contain the plaintext markers, that a row written while a laptop is offline is uploaded on the next push, that the other customer's store does not contain the first customer's secret, and that a new MariaDB restored with only the recovery phrase has the rows and the attachment. YubiKey enrolment of two keys is in `server/tests/test_zk.py` with a mock of FIDO2 hmac-secret. A real key has to be plugged in; this VM has none.
+The script checks that hub objects do not contain the plaintext markers, that a row written while a laptop is offline is uploaded on the next push, and that the other customer's store does not contain the first customer's secret. It then signs in as a new computer with the account password (a wrong password is rejected), unlocks with the recovery phrase, rebuilds a fresh database from the encrypted backup and binlogs, restores the attachment, signs the old computer out, and uploads a further row from the replacement. YubiKey enrolment of two keys is in `server/tests/test_zk.py` with a mock of FIDO2 hmac-secret. A real key has to be plugged in; this VM has none.
 
 ## Development
 

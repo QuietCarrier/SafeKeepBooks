@@ -16,8 +16,9 @@ sys.path.insert(0, str(ROOT))
 
 from logicethos_zk.access import add_customer, init_transport  # noqa: E402
 from logicethos_zk.client import SshHubClient, sync_once  # noqa: E402
-from logicethos_zk.keystore import confirm_ceremony, quiz, recover_dek_with_phrase, start_ceremony  # noqa: E402
-from logicethos_zk.restore import restore_with_phrase  # noqa: E402
+from logicethos_zk.keystore import confirm_ceremony, quiz, start_ceremony  # noqa: E402
+from logicethos_zk.newlaptop import restore_account  # noqa: E402
+from logicethos_zk.signin import sign_in  # noqa: E402
 from logicethos_zk.store import plaintext_leaks  # noqa: E402
 
 HUB = Path(os.environ.get("LOGICETHOS_HUB_ROOT", "/workspace/build/zk-hub"))
@@ -150,13 +151,17 @@ def main() -> None:
     init_transport(HUB)
     alpha_pair = LAB / "alpha.pair.json"
     beta_pair = LAB / "beta.pair.json"
-    add_customer(HUB, "alpha", hub_host="127.0.0.1", out=alpha_pair)
-    add_customer(HUB, "beta", hub_host="127.0.0.1", out=beta_pair)
+    alpha_account = add_customer(HUB, "alpha", hub_host="127.0.0.1", out=alpha_pair)
+    beta_account = add_customer(HUB, "beta", hub_host="127.0.0.1", out=beta_pair)
     # The pairing files contain a transport key and no data key.
     for path in (alpha_pair, beta_pair):
         text = path.read_text()
-        if "phraseWrap" in text or "dek" in text.lower():
+        if "phraseWrap" in text or "dek" in text.lower() or "accountPassword" in text:
             raise SystemExit("Pairing file contains key material it must not")
+    for account in (alpha_account, beta_account):
+        blob = b"".join(path.read_bytes() for path in (HUB / "customers" / account["id"]).rglob("*") if path.is_file())
+        if account["accountPassword"].encode() in blob:
+            raise SystemExit("Hub stored the account password")
 
     say("two laptops create their own recovery phrases")
     start_db(
@@ -195,32 +200,86 @@ def main() -> None:
     sql("logicethos-zk-beta", "INSERT INTO frontend.books (note) VALUES ('beta-continues');")
     push("beta", beta_pair, "logicethos-zk-beta")
 
-    say("restore alpha onto a fresh database with the recovery phrase")
+    say("a new computer signs in, unlocks with the phrase, and rebuilds the company")
     start_db("logicethos-zk-restored", 34063, 11003, LAB / "restored", "SELECT 1;")
-    keystore = json.loads((LAB / "alpha" / "keys" / "keystore.json").read_text())
-    # Prove the phrase unwraps without the device key.
-    dek = recover_dek_with_phrase(keystore, phrase_alpha)
-    if not dek:
-        raise SystemExit("Phrase did not recover a key")
-    pairing, key, known = materialise(alpha_pair)
-    restore_with_phrase(
+    rejected = LAB / "rejected-try"
+    subprocess.run(["rm", "-rf", str(rejected)], check=False)
+    try:
+        sign_in(
+            hub_host="127.0.0.1", hub_port=2222, customer_id="alpha",
+            password="not the account password", device_label="Intruder", work=rejected,
+        )
+        raise SystemExit("A wrong account password was accepted")
+    except RuntimeError as exc:
+        if "not accepted" not in str(exc):
+            raise
+    fresh = LAB / "fresh"
+    if fresh.exists():
+        subprocess.run(["sudo", "rm", "-rf", str(fresh)], check=True)
+    restored_account = restore_account(
+        hub_host="127.0.0.1",
+        hub_port=2222,
+        customer_id="alpha",
+        account_password=alpha_account["accountPassword"],
+        device_label="Replacement laptop",
         phrase=phrase_alpha,
-        keystore=keystore,
-        client=SshHubClient(pairing, key, known),
+        data_dir=fresh,
+        revoke_others=True,
         container="logicethos-zk-restored",
         root_password="laptop-root",
-        work=LAB / "restored" / "binlogs",
-        attachments_dir=LAB / "restored" / "files",
     )
+    fresh_pair = json.loads((fresh / "cloud-pairing.json").read_text())
+    if "accountPassword" in fresh_pair or phrase_alpha in json.dumps(fresh_pair):
+        raise SystemExit("The new pairing file kept a secret it must not")
+    if not (fresh / "keys" / "device.key").is_file():
+        raise SystemExit("The new computer did not keep a local data key")
+    if phrase_alpha in (fresh / "keys" / "keystore.json").read_text():
+        raise SystemExit("The recovery phrase was written onto the new computer")
     restored = sql("logicethos-zk-restored", "SELECT note FROM frontend.books ORDER BY id;")
     if MARKER not in restored or "alpha-while-offline" not in restored:
         raise SystemExit(f"Restore missing rows:\n{restored}")
     if "beta-only" in restored:
         raise SystemExit("Restore included the other customer's data")
-    deed = (LAB / "restored" / "files" / "deed.txt").read_text()
+    deed = (fresh / "restore-inbox" / "files" / "deed.txt").read_text()
     if MARKER not in deed:
         raise SystemExit("Attachment did not restore")
-    print(json.dumps({"restoredRows": [line for line in restored.splitlines() if line], "attachment": deed.strip()}, indent=2))
+    say("the old computer is signed out and the replacement keeps syncing")
+    old_pairing, old_key, old_known = materialise(alpha_pair)
+    try:
+        SshHubClient(old_pairing, old_key, old_known).devices()
+        raise SystemExit("The old computer can still reach the hub")
+    except RuntimeError as exc:
+        if "Permission denied" not in str(exc):
+            raise
+    new_pairing, new_key, new_known = materialise(fresh / "cloud-pairing.json")
+    registered = SshHubClient(new_pairing, new_key, new_known).devices()
+    registered_ids = [item["id"] for item in registered]
+    if restored_account["deviceId"] not in registered_ids:
+        raise SystemExit("The replacement computer is not registered")
+    if alpha_account["deviceId"] in registered_ids:
+        raise SystemExit("The old computer is still registered")
+    sql("logicethos-zk-restored", "INSERT INTO frontend.books (note) VALUES ('alpha-from-new-laptop');")
+    sync_once(
+        keystore_dir=fresh / "keys",
+        client=SshHubClient(new_pairing, new_key, new_known),
+        container="logicethos-zk-restored",
+        root_password="laptop-root",
+        database="frontend",
+        datadir=LAB / "restored" / "datadir",
+        attachments=fresh / "restore-inbox" / "files",
+        cursor_path=fresh / "cursor.json",
+    )
+    if plaintext_leaks(HUB, "alpha", "alpha-from-new-laptop"):
+        raise SystemExit("The replacement upload was readable on the hub")
+    beta_pairing, beta_key, beta_known = materialise(beta_pair)
+    SshHubClient(beta_pairing, beta_key, beta_known).devices()
+    print(json.dumps({
+        "restoredRows": [line for line in restored.splitlines() if line],
+        "attachment": deed.strip(),
+        "newDevice": restored_account["deviceId"],
+        "revoked": restored_account["revoked"],
+        "continued": "alpha-from-new-laptop",
+    }, indent=2))
     print("\nPROOF_OK")
 
 

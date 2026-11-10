@@ -191,7 +191,7 @@ While the laptop is online it uploads three kinds of ciphertext:
 2. The bytes appended to each binlog file since the last push. After a disconnect the next push sends the tail. The laptop keeps 14 days of binlogs, so that is the catch-up window. Online, the gap is one push interval: the proof path pushes immediately, and the intended steady state is well under a minute.
 3. Attachments, one encrypted object per file, deduplicated by a hash that stays in the laptop's cursor. The hub stores the ciphertext hash only, so it does not learn which files are identical. A manifest, also encrypted, maps paths to those objects.
 
-Restore on a new machine: unwrap the data key with the phrase or any enrolled YubiKey, load the newest base dump, concatenate each binlog from the uploaded byte ranges, and run `mariadb-binlog --start-position` from the dump's position. Then write the attachments back from the manifest.
+Restore on a new machine is a first-run choice, **Restore from cloud**. The customer signs in with the account password. That password is a transport credential: the hub stores a SHA-512 crypt hash and uses it for SSH password authentication, and a successful sign-in enrols a new SSH key for this computer. The password is not the data key. The app then asks for the recovery phrase, or a YubiKey, and only then decrypts. It downloads the newest base backup, every binlog segment and the attachments, shows each step, loads the dump, and runs `mariadb-binlog --start-position` from the dump's position. The other computers can be signed out in the same pass: their keys are removed from `authorized_keys` and they can no longer upload. The ciphertext stays. This computer keeps the data key wrapped by a new `device.key` and continues syncing with its own transport key.
 
 ### Why this is not a replica
 
@@ -215,7 +215,7 @@ The bar shows the local bench backup and the cloud upload side by side. Until `k
 
 ## What has been run, and what has not
 
-The Linux bubblewrap path has been run: the rootfs starts, the ERPNext login page loads under the status bar, and a backup updates the bar. `server/prove_zk.py` has been run on this host with two MariaDB containers acting as laptops and a hub that stores only ciphertext. See the README for the result.
+The Linux bubblewrap path has been run: the rootfs starts, the ERPNext login page loads under the status bar, and a backup updates the bar. `server/prove_zk.py` has been run on this host with two MariaDB containers acting as laptops and a hub that stores only ciphertext. The same run signs a third computer in with the account password, unlocks with the recovery phrase, rebuilds the database and attachment, signs the original computer out, and uploads another encrypted row from the replacement. See the README for the result.
 
 Not yet run on real hardware:
 

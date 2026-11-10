@@ -92,6 +92,24 @@ def _shred(path: Path) -> None:
     path.unlink()
 
 
+def install_restored_keystore(directory: Path, dek: bytes, phrase_wrap: dict, yubikeys: list | None = None) -> None:
+    """Keep the recovered data key on this computer. The phrase is not written down again."""
+    directory.mkdir(parents=True, exist_ok=True)
+    device = os.urandom(32)
+    store = {
+        "version": 1,
+        "recoveryConfirmed": True,
+        "deviceWrap": wrap_key(dek, device),
+        "phraseWrap": phrase_wrap,
+        "yubikeys": yubikeys or [],
+    }
+    (directory / "device.key").write_bytes(device)
+    os.chmod(directory / "device.key", 0o600)
+    _write(directory / "keystore.json", store)
+    _shred(directory / "pending-phrase")
+    _shred(directory / "pending-quiz")
+
+
 def load_dek(directory: Path) -> bytes:
     store = _read(directory / "keystore.json")
     device = (directory / "device.key").read_bytes()
@@ -105,6 +123,26 @@ def enroll_mock_yubikey(directory: Path, device: MockHmacSecret, label: str) -> 
     store["yubikeys"].append(record)
     _write(directory / "keystore.json", store)
     return {"label": record["label"], "credentialId": record["credentialId"]}
+
+
+def probe_yubikey() -> None:
+    """Look for a FIDO2 key. Raising is the result when none is on this computer."""
+    devices = []
+    try:
+        from fido2.hid import CtapHidDevice
+        devices = list(CtapHidDevice.list_devices())
+    except Exception:
+        devices = []
+    if not devices:
+        raise RuntimeError(
+            "No YubiKey responded. Plug in a FIDO2 key that supports hmac-secret and try again. "
+            "The recovery phrase unlocks this computer without a key. "
+            "A real YubiKey has to be in this machine; the automated tests use a mock."
+        )
+    raise RuntimeError(
+        "A FIDO2 device was seen, but finishing hmac-secret unlock needs that key's touch. "
+        "Use the recovery phrase on this screen. Hardware unlock is covered by the mock until a key is on the desk."
+    )
 
 
 def enroll_hardware_yubikey(directory: Path, label: str) -> dict:

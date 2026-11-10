@@ -163,6 +163,7 @@ body.mode-running #stage { display: none; }
   padding: 28px 16px;
 }
 
+.card.wide { width: min(640px, 100%); }
 .card {
   width: min(440px, 100%);
   background: white;
@@ -187,7 +188,7 @@ h1 {
 }
 .lede { margin: 0 0 18px; color: #3d4a52; line-height: 1.45; }
 label { display: block; font-size: 13px; font-weight: 650; margin: 0 0 12px; }
-input {
+input, textarea {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -197,7 +198,33 @@ input {
   border: 1px solid rgba(28, 36, 43, 0.2);
   background: var(--paper);
 }
-input:focus { outline: 2px solid rgba(184, 97, 46, 0.45); border-color: var(--copper); }
+input:focus, textarea:focus { outline: 2px solid rgba(184, 97, 46, 0.45); border-color: var(--copper); }
+.choices { display: grid; gap: 10px; }
+.choice {
+  text-align: left;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid rgba(28, 36, 43, 0.12);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.choice strong { display: block; font-size: 16px; margin-bottom: 4px; }
+.choice span { display: block; color: #5c6b74; font-weight: 450; line-height: 1.4; }
+.choice:hover { background: white; border-color: var(--copper); }
+.steps { list-style: none; margin: 0 0 16px; padding: 0; }
+.steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(28, 36, 43, 0.08);
+}
+.steps .mark { color: var(--copper); font-weight: 700; }
+.steps .detail { display: block; color: #5c6b74; font-size: 13px; font-weight: 450; }
+.steps li.is-waiting { color: #8b979e; }
+.steps li.is-active .mark { color: var(--copper); }
+.steps li.is-done .mark { color: #1f7a45; }
+.steps li.is-error .mark { color: #8d241c; }
 .form-error { color: #8d241c; margin: 0 0 12px; }
 .fine { color: #5c6b74; font-size: 12px; line-height: 1.45; margin: 12px 0 0; }
 .row { display: flex; gap: 8px; }

@@ -28,6 +28,7 @@ from logicethos_zk.keystore import (  # noqa: E402
     recover_dek_with_yubikey,
     start_ceremony,
 )
+from logicethos_zk.devices import add_device, authorized_keys_text, remove_device  # noqa: E402
 from logicethos_zk.store import plaintext_leaks, put_object  # noqa: E402
 
 
@@ -81,6 +82,26 @@ class CeremonyTests(unittest.TestCase):
             enroll_mock_yubikey(directory, device, "Spare key")
             store = json.loads((directory / "keystore.json").read_text())
             self.assertEqual(recover_dek_with_phrase(store, " ".join(words)), recover_dek_with_yubikey(store, device))
+
+
+class DeviceTests(unittest.TestCase):
+    def test_two_computers_and_revoking_one(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            keys = []
+            for name in ("shop", "home"):
+                path = folder / name
+                subprocess.run(["ssh-keygen", "-t", "ed25519", "-f", str(path), "-N", "", "-q"], check=True)
+                keys.append(Path(str(path) + ".pub").read_text())
+        devices, first = add_device([], keys[0], "Shop")
+        devices, second = add_device(devices, keys[1], "Home")
+        text = authorized_keys_text(devices)
+        self.assertEqual(text.count("restrict ssh-ed25519"), 2)
+        self.assertNotIn("BEGIN OPENSSH PRIVATE", text)
+        remaining = remove_device(devices, first["id"])
+        self.assertEqual([item["id"] for item in remaining], [second["id"]])
+        self.assertNotIn(first["publicKey"], authorized_keys_text(remaining))
 
 
 class StoreTests(unittest.TestCase):

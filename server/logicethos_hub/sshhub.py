@@ -49,7 +49,7 @@ def write_sshd_config(hub: Path, port: int) -> Path:
                 f"PidFile {pid}",
                 f"AuthorizedKeysFile {hub}/homes/%u/authorized_keys",
                 "UsePAM no",
-                "PasswordAuthentication no",
+                "PasswordAuthentication yes",
                 "KbdInteractiveAuthentication no",
                 "PubkeyAuthentication yes",
                 "PermitRootLogin no",

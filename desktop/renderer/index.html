@@ -52,6 +52,55 @@
         <p id="progress-body" class="lede"></p>
         <div class="barber" aria-hidden="true"></div>
       </div>
+      <section id="welcome" class="card wide" hidden>
+        <p class="eyebrow">This computer</p>
+        <h1>How should this computer start?</h1>
+        <p class="lede">A new company is created on this machine. Restoring downloads the encrypted copy from your account and unlocks it here. Logic Ethos cannot read it, and cannot reset it if the recovery phrase and every YubiKey are lost.</p>
+        <div class="choices">
+          <button id="choose-new" type="button" class="choice">
+            <strong>Create a new company</strong>
+            <span>Set up an empty set of books and an administrator on this computer.</span>
+          </button>
+          <button id="choose-restore" type="button" class="choice">
+            <strong>Restore from cloud</strong>
+            <span>Sign in, unlock with your recovery phrase or a YubiKey, and rebuild the company here.</span>
+          </button>
+        </div>
+      </section>
+      <form id="restore" class="card wide" hidden>
+        <p class="eyebrow">Restore from cloud</p>
+        <h1 id="restore-title">Sign in</h1>
+        <p id="restore-lead" class="lede">This password only lets the hub know which account to send. It does not decrypt your books.</p>
+        <div id="restore-signin">
+          <label>Hub address <input id="restore-host" autocomplete="off" value="127.0.0.1" required /></label>
+          <label>Customer id <input id="restore-customer" autocomplete="username" placeholder="harbour" required /></label>
+          <label>Account password <input id="restore-password" type="password" autocomplete="current-password" required /></label>
+          <label>Name for this computer <input id="restore-device" value="This computer" required /></label>
+        </div>
+        <div id="restore-unlock" hidden>
+          <label>Recovery phrase
+            <textarea id="restore-phrase" rows="4" spellcheck="false" autocomplete="off" placeholder="Twenty-four words, in order"></textarea>
+          </label>
+          <label class="check">
+            <input id="restore-revoke" type="checkbox" checked />
+            Sign out the other computers. They keep whatever is already on them, but they can no longer upload to this account.
+          </label>
+          <p class="fine">If you lose this phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
+        </div>
+        <ol id="restore-steps" class="steps" hidden></ol>
+        <p id="restore-error" class="form-error" hidden></p>
+        <div class="row">
+          <button id="restore-next" type="submit">Continue</button>
+          <button id="restore-yubikey" type="button" class="ghost" hidden>Use a YubiKey</button>
+          <button id="restore-back" type="button" class="ghost">Back</button>
+        </div>
+      </form>
+      <section id="restored" class="card wide" hidden>
+        <p class="eyebrow">Restore from cloud</p>
+        <h1>This computer has the company</h1>
+        <p id="restored-body" class="lede">The books were decrypted here. This computer will keep uploading ciphertext, and the hub still cannot read it.</p>
+        <p class="fine">If the recovery phrase and every YubiKey are lost, nobody can do this again. Logic Ethos cannot reset it.</p>
+      </section>
       <form id="setup" class="card" hidden>
         <p class="eyebrow">Logic Ethos Ltd</p>
         <h1>Create the administrator</h1>
@@ -61,7 +110,10 @@
         <label>Password <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
         <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
         <p id="form-error" class="form-error" hidden></p>
-        <button id="create" type="submit">Create administrator</button>
+        <div class="row">
+          <button id="create" type="submit">Create administrator</button>
+          <button id="setup-back" type="button" class="ghost">Back</button>
+        </div>
         <p class="fine">ERPNext will then ask for your company, financial year and chart of accounts. Choose United Kingdom when it asks. The first load takes a few minutes.</p>
       </form>
       <div id="error" class="card" hidden>

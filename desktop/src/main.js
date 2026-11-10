@@ -179,7 +179,19 @@ async function snapshot() {
     backup,
     cloud: cloudStatus,
     recovery: recoveryStatus(),
+    restored: restoreMarker(),
   };
+}
+
+function restoreMarker() {
+  if (!runtime.dataDir) return null;
+  const file = path.join(runtime.dataDir, "restore-complete.json");
+  if (!fs.existsSync(file)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    return null;
+  }
 }
 
 function broadcast() {
@@ -365,6 +377,59 @@ ipcMain.handle("recovery-confirm", (_event, answers) => zkCommand(
   ["confirm", "--dir", path.join(runtime.dataDir, "keys")],
   JSON.stringify({ answers: answers || {} })
 ));
+ipcMain.handle("probe-yubikey", async () => {
+  try {
+    return await zkCommand(["probe-yubikey", "--dir", path.join(runtime.dataDir, "keys")]);
+  } catch (err) {
+    const message = String(err.message || "No YubiKey responded").replace(/^Error:\s*/, "");
+    return { ok: false, message };
+  }
+});
+ipcMain.handle("restore-cloud", async (event, form) => {
+  const request = JSON.stringify({
+    hubHost: String((form && form.host) || "").trim(),
+    hubPort: Number(form && form.port) || 2222,
+    customerId: String((form && form.customerId) || "").trim().toLowerCase(),
+    accountPassword: String((form && form.accountPassword) || ""),
+    deviceLabel: String((form && form.deviceLabel) || "This computer").trim(),
+    phrase: String((form && form.phrase) || ""),
+    revokeOthers: Boolean(form && form.revokeOthers),
+  });
+  await new Promise((resolve, reject) => {
+    const child = spawn("python3", ["-m", "logicethos_zk", "restore", "--dir", runtime.dataDir], {
+      cwd: path.join(DEV_ROOT, "server"),
+      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
+    });
+    let buffer = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk.toString();
+      let newline = buffer.indexOf("\n");
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf("\n");
+        if (!line) continue;
+        try {
+          const payload = JSON.parse(line);
+          if (!event.sender.isDestroyed()) event.sender.send("restore-progress", payload);
+        } catch (parseError) {
+          /* Progress lines are JSON. Anything else is ignored. */
+        }
+      }
+    });
+    child.stderr.on("data", (chunk) => { err += chunk.toString(); });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error((err || "Restore failed").trim().slice(-500)));
+    });
+    child.stdin.end(request);
+  });
+  stopCloudAgent();
+  startCloudAgent();
+  return snapshot();
+});
 ipcMain.handle("recovery-enroll", async (_event, label) => {
   const dir = path.join(runtime.dataDir, "keys");
   try {

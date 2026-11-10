@@ -12,4 +12,11 @@ contextBridge.exposeInMainWorld("logicethos", {
   recoveryQuiz: () => ipcRenderer.invoke("recovery-quiz"),
   recoveryConfirm: (answers) => ipcRenderer.invoke("recovery-confirm", answers),
   recoveryEnroll: (label) => ipcRenderer.invoke("recovery-enroll", label),
+  restoreCloud: (form) => ipcRenderer.invoke("restore-cloud", form),
+  probeYubikey: () => ipcRenderer.invoke("probe-yubikey"),
+  onRestoreProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("restore-progress", listener);
+    return () => ipcRenderer.removeListener("restore-progress", listener);
+  },
 });

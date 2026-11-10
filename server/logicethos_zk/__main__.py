@@ -14,13 +14,14 @@ import json
 import sys
 from pathlib import Path
 
-from logicethos_zk.keystore import confirm_ceremony, enroll_hardware_yubikey, public_status, quiz, start_ceremony
+from logicethos_zk.keystore import confirm_ceremony, enroll_hardware_yubikey, probe_yubikey, public_status, quiz, start_ceremony
+from logicethos_zk.newlaptop import restore_account
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Logic Ethos recovery ceremony")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("status", "start", "quiz", "confirm", "enroll-yubikey"):
+    for name in ("status", "start", "quiz", "confirm", "enroll-yubikey", "probe-yubikey", "restore"):
         item = sub.add_parser(name)
         item.add_argument("--dir", required=True)
         if name == "enroll-yubikey":
@@ -44,6 +45,34 @@ def main() -> None:
         payload = json.loads(sys.stdin.read() or "{}")
         confirm_ceremony(directory, payload.get("answers") or {})
         print(json.dumps(public_status(directory)))
+        return
+    if args.cmd == "probe-yubikey":
+        try:
+            probe_yubikey()
+        except RuntimeError as exc:
+            sys.exit(str(exc))
+        return
+    if args.cmd == "restore":
+        request = json.loads(sys.stdin.read() or "{}")
+        directory = Path(args.dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            restore_account(
+                hub_host=request["hubHost"],
+                hub_port=int(request.get("hubPort") or 2222),
+                customer_id=request["customerId"],
+                account_password=request.get("accountPassword") or "",
+                device_label=request.get("deviceLabel") or "This computer",
+                phrase=request.get("phrase") or "",
+                data_dir=directory,
+                revoke_device_ids=request.get("revokeDeviceIds") or [],
+                revoke_others=bool(request.get("revokeOthers")),
+                container=request.get("container"),
+                root_password=request.get("rootPassword"),
+            )
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
         return
     if args.cmd == "enroll-yubikey":
         try:
