@@ -1,7 +1,7 @@
 {
   "name": "safekeepbooks",
   "productName": "SafeKeepBooks",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.",
   "homepage": "https://github.com/QuietCarrier/SafeKeepBooks",

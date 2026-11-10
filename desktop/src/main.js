@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard } = require("electron");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -221,10 +221,14 @@ async function snapshot() {
   const cloudStatus = await cloud.getStatus();
   let phase = state.phase || "starting";
   let message = state.message || "";
-  const midWizard = ["download", "verify", "install", "admin", "recovery"].includes(wizard.session.stage);
-  if (!runtime.available() || (midWizard && !(await runtime.siteReady()))) {
+  if (runtime.exited() && runtime.launchError && wizard.session.runtimeError !== runtime.launchError) {
+    wizard.session.runtimeError = runtime.launchError;
+    wizard.session.error = runtime.launchError.trim();
+    wizard.note(`The books runtime stopped.\n${runtime.launchError.trim()}`);
+  }
+  if (wizard.session.stage !== "done") {
     phase = "wizard";
-    message = message || "SafeKeepBooks installs ERPNext from Frappe's official sources.";
+    message = wizard.session.error || message || "SafeKeepBooks installs ERPNext from Frappe's official sources.";
   } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
     phase = "error";
     message = (runtime.launchError && runtime.launchError.trim()) || message || `The backend stopped (exit ${runtime.exitCode}).`;
@@ -457,6 +461,23 @@ function portsOrigin() {
   }
 }
 
+function surfaceFailure(kind, reason) {
+  const text = reason && reason.stack ? reason.stack : String(reason);
+  try {
+    wizard.note(`${kind}: ${text}`);
+    wizard.session.error = `${text.split("\n")[0]}\n\n${suggestedFix(reason)}`;
+    wizard.touch();
+  } catch (err) {
+    console.error(text);
+  }
+  if (app.isReady()) {
+    dialog.showErrorBox("SafeKeepBooks", text.split("\n")[0]);
+  }
+}
+
+process.on("unhandledRejection", (reason) => surfaceFailure("Unhandled rejection", reason));
+process.on("uncaughtException", (err) => surfaceFailure("Uncaught exception", err));
+
 app.whenReady().then(() => {
   app.setName(edition.productName);
   const versions = versionLine();
@@ -484,23 +505,66 @@ ipcMain.handle("wizard-mode", (_event, mode) => {
   wizard.session.mode = mode === "latest" ? "latest" : "pinned";
   return snapshot();
 });
+function suggestedFix(err) {
+  const text = String((err && err.message) || err || "");
+  if (/user namespace|bubblewrap|apparmor/i.test(text)) {
+    return "Install the SafeKeepBooks .deb. It allows user namespaces only for this app. The AppImage cannot change that without an administrator.";
+  }
+  if (/digest|sha256/i.test(text)) {
+    return "The download was discarded. Start the download again. A mismatch means those bytes were not the official image.";
+  }
+  if (/ENOTFOUND|ECONN|network|fetch/i.test(text)) {
+    return "Check the network connection and try again. The activity log lists the URL that failed.";
+  }
+  return "The activity log has the same error. Use Copy log if you need to send it.";
+}
+
 ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
-  if (dataDir) wizard.session.dataDir = dataDir;
-  if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
-  if (next === "download") {
-    await wizard.download(() => broadcast());
+  wizard.note(`Action: ${next}${dataDir ? ` (data folder ${dataDir})` : ""}`);
+  try {
+    if (dataDir) wizard.session.dataDir = dataDir;
+    if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
+    wizard.session.error = "";
+    if (next === "download") {
+      await wizard.download(() => broadcast());
+      return snapshot();
+    }
+    if (next === "install") {
+      wizard.install();
+      runtime.dataDir = wizard.session.dataDir;
+      runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
+      wizard.session.stage = "admin";
+      wizard.note("Starting the books runtime so the administrator account can be created.");
+      if (!runtime.proc || runtime.exited()) runtime.start();
+      wizard.touch();
+      return snapshot();
+    }
+    wizard.session.stage = next || wizard.session.stage;
+    if (["download", "verify", "install"].includes(wizard.session.stage)) wizard.session.logOpen = true;
+    wizard.touch();
+    return snapshot();
+  } catch (err) {
+    const reason = (err && err.message) || String(err);
+    wizard.session.error = `${reason}\n\n${suggestedFix(err)}`;
+    wizard.note(`Failed: ${err && err.stack ? err.stack : reason}`);
+    wizard.touch();
     return snapshot();
   }
-  if (next === "install") {
-    wizard.install();
-    runtime.dataDir = wizard.session.dataDir;
-    runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
-    wizard.session.stage = "admin";
-    if (!runtime.proc || runtime.exited()) runtime.start();
-    return snapshot();
-  }
-  wizard.session.stage = next || wizard.session.stage;
+});
+ipcMain.handle("wizard-log-open", (_event, open) => {
+  wizard.session.logOpen = Boolean(open);
+  wizard.touch();
   return snapshot();
+});
+ipcMain.handle("copy-installer-log", () => {
+  clipboard.writeText((wizard.session.log || []).join("\n"));
+  wizard.note("Copied the activity log to the clipboard.");
+  return snapshot();
+});
+ipcMain.handle("open-installer-log", () => {
+  const dir = require("./installer-log").logDir();
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
 });
 ipcMain.on("menu-update", async () => {
   try {

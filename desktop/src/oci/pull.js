@@ -19,13 +19,14 @@ function splitImage(image) {
   return { registry: "https://registry-1.docker.io", repository: image };
 }
 
-async function describeImage({ image, reference, registry, fetchImpl }) {
+async function describeImage({ image, reference, registry, fetchImpl, onEvent }) {
   const parsed = splitImage(image);
   const client = new Registry({
     registry: registry || parsed.registry,
     repository: parsed.repository,
     fetchImpl,
   });
+  client.onEvent = onEvent;
   const top = await client.manifest(reference);
   const platforms = {};
   if (!Array.isArray(top.manifest.manifests)) {
@@ -58,13 +59,14 @@ async function describeImage({ image, reference, registry, fetchImpl }) {
   };
 }
 
-async function resolveImage({ image, reference, platform, registry, fetchImpl }) {
+async function resolveImage({ image, reference, platform, registry, fetchImpl, onEvent }) {
   const parsed = splitImage(image);
   const client = new Registry({
     registry: registry || parsed.registry,
     repository: parsed.repository,
     fetchImpl,
   });
+  client.onEvent = onEvent;
   const top = await client.manifest(reference);
   const index = top.manifest;
   const isList = Array.isArray(index.manifests);
@@ -108,8 +110,9 @@ async function pullAndUnpack({
   expectedPlatformDigest,
   fetchImpl,
   onProgress,
+  onEvent,
 }) {
-  const resolved = await resolveImage({ image, reference, platform, registry, fetchImpl });
+  const resolved = await resolveImage({ image, reference, platform, registry, fetchImpl, onEvent });
   if (expectedIndexDigest && resolved.indexDigest !== expectedIndexDigest) {
     throw new Error(`Index digest ${resolved.indexDigest} is not the pinned ${expectedIndexDigest}`);
   }
@@ -133,6 +136,7 @@ async function pullAndUnpack({
           layer: i + 1,
           layers: layers.length,
           digest,
+          url: progress.url,
           received: progress.received,
           total: progress.total,
         });

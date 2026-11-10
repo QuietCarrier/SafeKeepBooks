@@ -37,6 +37,11 @@ class Registry {
     this.repository = repository;
     this.fetchImpl = fetchImpl || fetch;
     this.token = null;
+    this.onEvent = null;
+  }
+
+  note(event) {
+    if (typeof this.onEvent === "function") this.onEvent(event);
   }
 
   async authorize(challenge) {
@@ -88,17 +93,23 @@ class Registry {
 
   async manifest(reference) {
     const url = `${this.registry}/v2/${this.repository}/manifests/${reference}`;
+    this.note({ type: "fetch", url, what: "manifest" });
     const response = await this.request(url, this.headers({ Accept: MANIFEST_ACCEPT }));
     if (!response.ok) {
       const detail = await response.text();
-      throw new Error(`Manifest ${this.repository}:${reference} failed (${response.status}) ${detail.slice(0, 180)}`);
+      const error = new Error(`Manifest ${this.repository}:${reference} failed (${response.status}) ${detail.slice(0, 180)}`);
+      this.note({ type: "error", url, message: error.message });
+      throw error;
     }
     const raw = Buffer.from(await response.arrayBuffer());
     const digest = digestOf(raw);
     const headerDigest = response.headers.get("docker-content-digest");
     if (headerDigest && headerDigest !== digest) {
-      throw new Error(`Manifest digest mismatch for ${reference}: registry said ${headerDigest}, bytes are ${digest}`);
+      const error = new Error(`Manifest digest mismatch for ${reference}: registry said ${headerDigest}, bytes are ${digest}`);
+      this.note({ type: "error", url, message: error.message });
+      throw error;
     }
+    this.note({ type: "manifest-ok", url, digest });
     return {
       digest,
       mediaType: response.headers.get("content-type") || "",
@@ -114,13 +125,15 @@ class Registry {
   async blob(digest, dest, onProgress) {
     if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error(`Refusing blob digest ${digest}`);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const url = `${this.registry}/v2/${this.repository}/blobs/${digest}`;
+    this.note({ type: "fetch", url, what: "blob", digest });
     if (fs.existsSync(dest) && await fileDigest(dest) === digest) {
       const size = fs.statSync(dest).size;
-      if (onProgress) onProgress({ digest, received: size, total: size });
+      this.note({ type: "blob-ok", url, digest, size, cached: true });
+      if (onProgress) onProgress({ digest, received: size, total: size, url });
       return dest;
     }
     const partial = `${dest}.partial`;
-    const url = `${this.registry}/v2/${this.repository}/blobs/${digest}`;
     let start = fs.existsSync(partial) ? fs.statSync(partial).size : 0;
     const headers = this.headers({});
     if (start > 0) headers.Range = `bytes=${start}-`;
@@ -133,8 +146,11 @@ class Registry {
     }
     if (!(response.status === 200 || response.status === 206)) {
       const detail = await response.text();
-      throw new Error(`Blob ${digest} failed (${response.status}) ${detail.slice(0, 180)}`);
+      const error = new Error(`Blob ${digest} failed (${response.status}) ${detail.slice(0, 180)}`);
+      this.note({ type: "error", url, message: error.message });
+      throw error;
     }
+    this.note({ type: "blob-start", url, digest, resumed: start });
     const hash = crypto.createHash("sha256");
     if (start > 0 && response.status === 206) {
       await hashFileInto(partial, hash);
@@ -158,7 +174,7 @@ class Registry {
         hash.update(value);
         await writeAll(out, value);
         received += value.length;
-        if (onProgress) onProgress({ digest, received, total: total || received });
+        if (onProgress) onProgress({ digest, received, total: total || received, url });
       }
     } finally {
       await new Promise((resolve) => out.end(resolve));
@@ -166,9 +182,12 @@ class Registry {
     const got = `sha256:${hash.digest("hex")}`;
     if (got !== digest) {
       fs.rmSync(partial, { force: true });
-      throw new Error(`Blob ${digest} verified as ${got}`);
+      const error = new Error(`Blob ${digest} verified as ${got}. The download was discarded. Try again; a mismatch means the bytes were not the official image.`);
+      this.note({ type: "error", url, message: error.message, expected: digest, got });
+      throw error;
     }
     fs.renameSync(partial, dest);
+    this.note({ type: "blob-ok", url, digest, size: received });
     return dest;
   }
 }

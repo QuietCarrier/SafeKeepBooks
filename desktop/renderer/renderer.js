@@ -132,8 +132,9 @@ function apply(snap) {
 
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {
+    lastWizard = snap.wizard || lastWizard;
     wizard.hidden = false;
-    window.safekeepbooksWizard.renderWizard(wizard, snap.wizard || { stage: "welcome" }, wizardHandlers);
+    window.safekeepbooksWizard.renderWizard(wizard, lastWizard, wizardHandlers);
     show(welcome, false);
     show(setup, false);
     show(restoreCard, false);
@@ -145,9 +146,9 @@ function apply(snap) {
   }
   wizard.hidden = true;
 
-  const choosing = snap.phase === "needs-setup" || (snap.phase === "error" && !snap.siteReady);
+  const showError = snap.phase === "error";
+  const choosing = !showError && snap.phase === "needs-setup";
   if (snap.restored && firstRun === "welcome") firstRun = "done";
-  const showError = snap.phase === "error" && snap.siteReady;
   const showProgress = !choosing && !showError && snap.phase !== "running";
   show(welcome, choosing && firstRun === "welcome");
   show(setup, choosing && firstRun === "create");
@@ -530,31 +531,73 @@ document.getElementById("recovery-enroll").addEventListener("click", async () =>
   if (result && result.message) recoveryResult.textContent = result.message;
 });
 
+let wizardEpoch = 0;
+let lastWizard = { stage: "welcome", log: [], logOpen: false };
+
+function showWizard(model) {
+  lastWizard = model || lastWizard;
+  const wizard = document.getElementById("wizard");
+  wizard.hidden = false;
+  window.safekeepbooksWizard.renderWizard(wizard, lastWizard, wizardHandlers);
+}
+
+function wizardFailure(err) {
+  const message = (err && err.message) || String(err || "That step failed");
+  showWizard({ ...lastWizard, error: message });
+}
+
 const wizardHandlers = {
   stage(next, dataDir) {
-    window.logicethos.wizardStage(next, dataDir).then(apply).catch((err) => {
-      const root = document.getElementById("wizard");
-      const note = document.createElement("p");
-      note.className = "form-error";
-      note.textContent = err.message || "That step failed";
-      root.appendChild(note);
+    const my = ++wizardEpoch;
+    showWizard({
+      ...lastWizard,
+      stage: next,
+      error: "",
+      logOpen: ["download", "verify", "install"].includes(next) ? true : lastWizard.logOpen,
+    });
+    window.logicethos.wizardStage(next, dataDir).then((snap) => {
+      if (my !== wizardEpoch) return;
+      apply(snap);
+    }).catch((err) => {
+      if (my !== wizardEpoch) return;
+      wizardFailure(err);
     });
   },
   mode(value) {
-    window.logicethos.wizardMode(value).then(apply);
+    const my = ++wizardEpoch;
+    window.logicethos.wizardMode(value).then((snap) => {
+      if (my !== wizardEpoch) return;
+      apply(snap);
+    }).catch(wizardFailure);
+  },
+  toggleLog(open) {
+    const my = ++wizardEpoch;
+    showWizard({ ...lastWizard, logOpen: open });
+    window.logicethos.wizardLogOpen(open).then((snap) => {
+      if (my !== wizardEpoch) return;
+      apply(snap);
+    }).catch(wizardFailure);
+  },
+  copyLog() {
+    window.logicethos.copyInstallerLog().then(apply).catch(wizardFailure);
+  },
+  openLogFolder() {
+    window.logicethos.openInstallerLog().catch(wizardFailure);
   },
   admin(form) {
-    window.logicethos.submitSetup({ ...form, confirm: form.password }).then(apply).catch((err) => {
-      const root = document.getElementById("wizard");
-      const note = document.createElement("p");
-      note.className = "form-error";
-      note.textContent = err.message || "Could not create the administrator";
-      root.appendChild(note);
+    const my = ++wizardEpoch;
+    showWizard({ ...lastWizard, error: "", logOpen: true });
+    window.logicethos.submitSetup({ ...form, confirm: form.password }).then((snap) => {
+      if (my !== wizardEpoch) return;
+      apply(snap);
+    }).catch((err) => {
+      if (my !== wizardEpoch) return;
+      wizardFailure(err);
     });
   },
   recovery(kind) {
     if (kind === "phrase") openRecovery();
-    else if (kind === "yubikey") window.logicethos.probeYubikey();
+    else if (kind === "yubikey") window.logicethos.probeYubikey().catch(wizardFailure);
     else if (kind === "cloud") {
       firstRun = "restore";
       document.body.classList.add("restore-overlay");
@@ -563,13 +606,26 @@ const wizardHandlers = {
 };
 
 async function tick() {
+  const my = wizardEpoch;
   try {
     if (!window.logicethos) return;
-    apply(await window.logicethos.getSnapshot());
+    const snap = await window.logicethos.getSnapshot();
+    if (my !== wizardEpoch) return;
+    apply(snap);
   } catch (err) {
-    /* The main process is still starting. */
+    if (my !== wizardEpoch) return;
+    if (lastWizard && document.getElementById("wizard") && !document.getElementById("wizard").hidden) {
+      wizardFailure(err);
+    }
   }
 }
+
+window.addEventListener("error", (event) => {
+  wizardFailure(event.error || event.message);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  wizardFailure(event.reason);
+});
 if (window.safekeepbooksWizard && window.safekeepbooksWizard.mountWizardShot()) {
   /* A static screen for the setup-wizard screenshots. */
 } else {

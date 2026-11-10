@@ -3,8 +3,22 @@
 function formatBytes(size) {
   const n = Number(size) || 0;
   if (n <= 0) return "included above";
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   const mb = n / (1024 * 1024);
   return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
+}
+
+function formatRate(bytesPerSec) {
+  if (!bytesPerSec || bytesPerSec <= 0) return "—";
+  if (bytesPerSec >= 1024 * 1024) return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+}
+
+function formatEta(seconds) {
+  if (seconds == null || !Number.isFinite(seconds)) return "—";
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  return minutes ? `${minutes}m ${whole % 60}s` : `${whole}s`;
 }
 
 function el(tag, className, text) {
@@ -28,6 +42,34 @@ function renderWizard(root, model, handlers) {
   else if (screen === "recovery") renderRecovery(root, model, handlers);
   else renderDone(root, model, handlers);
   if (model.error) root.appendChild(el("p", "form-error", model.error));
+  renderActivity(root, model, handlers);
+}
+
+function renderActivity(root, model, handlers) {
+  const busy = ["download", "verify", "install"].includes(model.stage);
+  const open = model.logOpen != null ? model.logOpen : busy;
+  const panel = el("section", "activity");
+  const toggle = el("button", "ghost", open ? "Hide activity log" : "Show activity log");
+  toggle.type = "button";
+  toggle.addEventListener("click", () => handlers.toggleLog && handlers.toggleLog(!open));
+  panel.appendChild(toggle);
+  if (open) {
+    const pre = el("pre", "activity-log", (model.log && model.log.length) ? model.log.join("\n") : "No activity yet. Buttons write a line here and to the log file.");
+    pre.tabIndex = 0;
+    panel.appendChild(pre);
+    const row = el("div", "row");
+    const copy = el("button", "ghost", "Copy log");
+    copy.type = "button";
+    copy.addEventListener("click", () => handlers.copyLog && handlers.copyLog());
+    const folder = el("button", "ghost", "Open log folder");
+    folder.type = "button";
+    folder.addEventListener("click", () => handlers.openLogFolder && handlers.openLogFolder());
+    row.append(copy, folder);
+    panel.appendChild(row);
+    if (model.logPath) panel.appendChild(el("p", "fine", model.logPath));
+    queueMicrotask(() => { pre.scrollTop = pre.scrollHeight; });
+  }
+  root.appendChild(panel);
 }
 
 function rowButtons(handlers, back, nextLabel, onNext) {
@@ -93,7 +135,18 @@ function renderLocation(root, model, handlers) {
 
 function renderDownload(root, model, handlers) {
   root.appendChild(el("h1", "", "Downloading from the official registries"));
-  root.appendChild(el("p", "lede", "Each layer is saved as it arrives, so a dropped connection continues from the last byte."));
+  root.appendChild(el("p", "lede", "Each layer is saved as it arrives, so a dropped connection continues from the last byte. The log below has the registry URL, the digest, and the speed."));
+  if (model.overall && model.overall.total) {
+    const overall = el("div", "overall");
+    const pct = Math.min(100, Math.round((Number(model.overall.received) || 0) / model.overall.total * 100));
+    overall.appendChild(el("span", "", `Overall ${formatBytes(model.overall.received)} of ${formatBytes(model.overall.total)}`));
+    const track = el("div", "meter");
+    const bar = el("div", "meter-bar");
+    bar.style.width = `${pct}%`;
+    track.appendChild(bar);
+    overall.appendChild(track);
+    root.appendChild(overall);
+  }
   const list = el("ul", "wizard-list");
   const rows = model.progress && model.progress.length ? model.progress : (model.rows || []).filter((item) => item.pull);
   rows.forEach((item) => {
@@ -110,7 +163,8 @@ function renderDownload(root, model, handlers) {
     track.appendChild(bar);
     line.appendChild(track);
     const layer = item.layer ? `Layer ${item.layer} of ${item.layers}. ` : "";
-    line.appendChild(el("span", "fine", `${layer}${formatBytes(received)} of ${formatBytes(total)}`));
+    line.appendChild(el("span", "fine", `${layer}${formatBytes(received)} of ${formatBytes(total)} · ${formatRate(item.speed)} · ETA ${formatEta(item.eta)}`));
+    if (item.url) line.appendChild(el("span", "fine", item.url));
     list.appendChild(line);
   });
   root.appendChild(list);

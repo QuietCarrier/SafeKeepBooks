@@ -252,6 +252,22 @@ label.check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; 
 .wizard-list a { color: var(--copper-deep); word-break: break-all; }
 .digest { font-size: 12px; word-break: break-all; }
 .verified { color: #1f7a45; font-weight: 650; }
+.activity { margin-top: 16px; }
+.activity-log {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #1c242b;
+  color: #f4f0e6;
+  padding: 10px;
+  border-radius: 8px;
+  user-select: text;
+}
+.overall { display: grid; gap: 6px; margin: 8px 0 12px; }
 .meter { height: 8px; background: rgba(28, 36, 43, 0.08); border-radius: 99px; overflow: hidden; }
 .meter-bar { height: 100%; background: var(--copper); }
 .phrase { columns: 2; padding-left: 1.2rem; }
