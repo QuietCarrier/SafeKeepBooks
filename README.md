@@ -26,7 +26,7 @@ The first window asks for the administrator. The desk then asks for the company 
 
 ## Install on Ubuntu
 
-On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. An AppImage is published as well (`SafeKeepBooks-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`.
+On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. The package also loads an AppArmor profile so Chromium's sandbox and bubblewrap work on Ubuntu 24.04 and later, where unprivileged user namespaces are restricted. An AppImage is published as well (`SafeKeepBooks-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`. If user namespaces are blocked it opens anyway and explains how to allow the books runtime; the `.deb` is still the simplest way to get the full sandbox.
 
 The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/safekeepbooks` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
 

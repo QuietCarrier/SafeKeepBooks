@@ -31,6 +31,7 @@ class LinuxRuntime {
     this.siteName = siteName || "frontend";
     this.proc = null;
     this.exitCode = null;
+    this.launchError = "";
   }
 
   available() {
@@ -43,6 +44,7 @@ class LinuxRuntime {
     fs.rmSync(path.join(this.dataDir, "setup.lock"), { recursive: true, force: true });
     const log = fs.createWriteStream(path.join(this.dataDir, "logs", "launcher.log"), { flags: "a" });
     this.exitCode = null;
+    this.launchError = "";
     this.proc = spawn(
       this.launchScript,
       ["daemon", "--rootfs", this.rootfs, "--data", this.dataDir],
@@ -50,6 +52,9 @@ class LinuxRuntime {
     );
     this.proc.stdout.pipe(log);
     this.proc.stderr.pipe(log);
+    this.proc.stderr.on("data", (chunk) => {
+      this.launchError = (this.launchError + chunk.toString()).slice(-4000);
+    });
     this.proc.on("exit", (code) => {
       this.exitCode = code;
     });

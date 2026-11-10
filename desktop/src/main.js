@@ -71,6 +71,30 @@ function loadEdition() {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
+function explainUsernsRestriction() {
+  if (process.env.LOGICETHOS_USERNS_RESTRICTED !== "1") return;
+  const flag = path.join(app.getPath("userData"), "userns-notice-shown");
+  if (fs.existsSync(flag)) return;
+  const notice = firstExistingFile([
+    path.join(process.resourcesPath || "", "userns-restricted.txt"),
+    path.join(DEV_ROOT, "desktop", "linux", "userns-restricted.txt"),
+  ]);
+  let detail = "Ubuntu is blocking unprivileged user namespaces. Install the SafeKeepBooks .deb for a full sandbox.";
+  try {
+    if (notice && fs.existsSync(notice)) detail = fs.readFileSync(notice, "utf8").trim();
+  } catch (err) {
+    /* The short sentence above is enough. */
+  }
+  fs.mkdirSync(path.dirname(flag), { recursive: true });
+  fs.writeFileSync(flag, "");
+  dialog.showMessageBox({
+    type: "warning",
+    title: "Sandbox restricted",
+    message: "The .deb is the simplest way to run with a full sandbox",
+    detail,
+  });
+}
+
 function loadRuntimeVersion(rootfs) {
   try {
     return fs.readFileSync(path.join(rootfs, "opt", "logicethos", "VERSION"), "utf8");
@@ -203,7 +227,7 @@ async function snapshot() {
     message = message || "SafeKeepBooks installs ERPNext from Frappe's official sources.";
   } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
     phase = "error";
-    message = message || `The backend stopped (exit ${runtime.exitCode}).`;
+    message = (runtime.launchError && runtime.launchError.trim()) || message || `The backend stopped (exit ${runtime.exitCode}).`;
   }
   const versions = versionLine();
   return {
@@ -449,6 +473,7 @@ app.whenReady().then(() => {
   });
   buildMenu();
   createWindow();
+  explainUsernsRestriction();
   if (runtime.available()) runtime.start();
   startCloudAgent();
   setInterval(broadcast, 1000);

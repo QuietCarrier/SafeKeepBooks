@@ -36,7 +36,10 @@ extraResources:
     to: public.pem
   - from: resources/edition.json
     to: edition.json
+  - from: linux/userns-restricted.txt
+    to: userns-restricted.txt
 asar: true
+afterPack: linux/after-pack.js
 linux:
   target:
     - dir
@@ -53,8 +56,12 @@ appImage:
   artifactName: SafeKeepBooks-${version}-${arch}.AppImage
 deb:
   artifactName: SafeKeepBooks-${version}-${arch}.deb
+  afterInstall: linux/after-install.tpl
+  afterRemove: linux/after-remove.tpl
   depends:
     - bubblewrap
+  recommends:
+    - apparmor
 win:
   target:
     - nsis

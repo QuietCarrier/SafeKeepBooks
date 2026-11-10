@@ -120,9 +120,9 @@ jobs:
           cat > release-notes.md <<'EOF'
           ## Install
 
-          On Ubuntu or Debian, the `.deb` is the simplest option. Install it with apt; that also installs `bubblewrap`.
+          On Ubuntu or Debian, the `.deb` is the simplest option. Install it with apt; that also installs `bubblewrap`, and the package loads an AppArmor profile so the sandbox and bubblewrap work on Ubuntu 24.04 and later.
 
-          `SafeKeepBooks-<version>-x86_64.AppImage` is the other Linux download. It runs on a stock Ubuntu without `libfuse2`.
+          `SafeKeepBooks-<version>-x86_64.AppImage` is the other Linux download. It runs on a stock Ubuntu without `libfuse2`. If Ubuntu is blocking user namespaces, the AppImage opens with a notice and tells you how to allow bubblewrap. The `.deb` does that for you.
 
           The app is the window only. It does not contain ERPNext. On first launch, SafeKeepBooks installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. It shows each source, licence and digest, and it checks every download before unpacking.
 

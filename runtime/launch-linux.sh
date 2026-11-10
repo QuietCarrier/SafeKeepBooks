@@ -37,15 +37,61 @@ fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BWRAP="${LOGICETHOS_BWRAP:-}"
-if [[ -z "$BWRAP" && -x "$HERE/bwrap" ]]; then
+# The .deb installs a private copy next to the app and an AppArmor profile
+# for that path only. Prefer it over the system binary.
+if [[ -z "$BWRAP" && -x "$HERE/../bwrap" ]]; then
+  BWRAP="$HERE/../bwrap"
+elif [[ -z "$BWRAP" && -x "$HERE/bwrap" ]]; then
   BWRAP="$HERE/bwrap"
-fi
-if [[ -z "$BWRAP" ]]; then
+elif [[ -z "$BWRAP" ]]; then
   BWRAP="$(command -v bwrap || true)"
 fi
 if [[ -z "$BWRAP" ]]; then
   echo "bubblewrap (bwrap) is required. Install the bubblewrap package, or use the SafeKeepBooks .deb which depends on it." >&2
   exit 1
+fi
+BWRAP="$(readlink -f "$BWRAP")"
+
+bwrap_works() {
+  "$1" --unshare-user --uid 1000 --gid 0 --ro-bind / / -- /bin/true >/dev/null 2>&1
+}
+
+if ! bwrap_works "$BWRAP"; then
+  mkdir -p "$DATA"
+  PRIVATE="$DATA/bwrap"
+  if [[ -x "$(command -v bwrap || true)" && ! -x "$PRIVATE" ]]; then
+    cp -a "$(command -v bwrap)" "$PRIVATE" 2>/dev/null || true
+    chmod 755 "$PRIVATE" 2>/dev/null || true
+  fi
+  if [[ -x "$PRIVATE" ]] && bwrap_works "$PRIVATE"; then
+    BWRAP="$PRIVATE"
+  else
+    NOTICE="$HERE/userns-restricted.txt"
+    if [[ -f "$NOTICE" ]]; then
+      cat "$NOTICE" >&2
+    fi
+    cat >&2 <<EOF
+
+bubblewrap could not create a user namespace ($BWRAP).
+Ubuntu 24.04 and later refuse that for programs without an AppArmor profile.
+
+The .deb is the simplest fix. It allows user namespaces only for
+/opt/SafeKeepBooks/safekeepbooks and /opt/SafeKeepBooks/bwrap.
+
+To allow this AppImage's private bubblewrap instead, an administrator can write
+/etc/apparmor.d/safekeepbooks-bwrap containing:
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile safekeepbooks-bwrap $PRIVATE flags=(unconfined) {
+  userns,
+}
+
+and then run: sudo apparmor_parser -r /etc/apparmor.d/safekeepbooks-bwrap
+EOF
+    exit 1
+  fi
 fi
 
 mkdir -p "$DATA" "$ROOTFS/data" "$ROOTFS/run" "$ROOTFS/tmp" "$ROOTFS/dev" "$ROOTFS/proc"

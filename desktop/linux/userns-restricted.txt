@@ -1,0 +1,11 @@
+Ubuntu is blocking unprivileged user namespaces. SafeKeepBooks needs them for Chromium's sandbox and for bubblewrap, which starts ERPNext without root.
+
+This window was started with --no-sandbox so it can open. That is weaker than the normal sandbox.
+
+The .deb is the simplest fix. It installs an AppArmor profile that allows user namespaces only for SafeKeepBooks and for a private copy of bubblewrap at /opt/SafeKeepBooks/bwrap. The system-wide restriction is left as it is.
+
+If you keep the AppImage, an administrator can load that same profile after installing the .deb, or write /etc/apparmor.d/safekeepbooks for the private bubblewrap path printed in the error and run:
+
+  sudo apparmor_parser -r /etc/apparmor.d/safekeepbooks
+
+Until bubblewrap is allowed, the books themselves will not start.
