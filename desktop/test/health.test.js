@@ -47,6 +47,13 @@ test("cloud status shows lag beside a missing pairing", () => {
   }, now);
   assert.equal(stale.health, "red");
   assert.match(stale.message, /13 days/);
+  const ready = assessCloud({
+    paired: true,
+    connection: "idle",
+    message: "Transport key is installed.",
+  }, now);
+  assert.equal(ready.healthLabel, "Ready");
+  assert.match(ready.message, /Transport key/);
 });
 
 test("local provider reads the status file and computes health", async () => {

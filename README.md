@@ -4,7 +4,7 @@ Desktop ERPNext for small UK businesses, published by Logic Ethos Ltd.
 
 A customer downloads one installer. The app opens a window, asks who the administrator is, and shows ERPNext. It does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis. MariaDB, Valkey (Redis-compatible), Python, Node and the Frappe site are inside a Linux rootfs that the app starts itself.
 
-The window has a status bar along the top: backend state, when the last full backup was taken (relative and absolute time), whether that backup is healthy, and a **Back up now** button. Backups are `bench backup --with-files`. A cloud provider can be plugged in later; the MariaDB server is already configured for row-based replication.
+The window has a status bar along the top: backend state, when the last full backup was taken (relative and absolute time), whether that backup is healthy, a **Back up now** button, and cloud sync (last upload and lag). A red strip stays up until a recovery phrase has been written down and confirmed. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
 
 ERPNext and Frappe are GPL-3.0. This repository is GPL-3.0 for the same reason. See `LICENSE` and `NOTICE`.
 
@@ -91,36 +91,39 @@ Rebuilding the same version does not migrate. The build timestamp is not part of
 
 The edition file can change those hours (`backup.greenHours`, `backup.amberHours`). Seven backup groups are kept.
 
-The bar shows two providers (`desktop/src/backup/provider.js`). **This computer** is a full `bench backup`. **Cloud sync** is the hub replica: last sync time, replica lag, and whether the outbound tunnel is up. The laptop MariaDB already keeps row-based binary logs, GTID, a stable `server_id`, 14-day retention, and crash-safe flush. It listens on `127.0.0.1` only. The hub reaches it through a tunnel the laptop opens.
+The bar shows two providers (`desktop/src/backup/provider.js`). **This computer** is a full `bench backup`. **Cloud sync** is the last encrypted upload and how far behind the hub is. The laptop MariaDB keeps row-based binary logs, GTID, a stable `server_id`, 14-day retention, and crash-safe flush, and it listens on `127.0.0.1` only. Those logs are encrypted on the laptop and pushed out. The hub never opens the database.
+
+On first launch the app creates a data key and shows a 24-word recovery phrase once. You confirm three of the words. After that the phrase is wiped from the computer. You can also enrol more than one YubiKey; either the phrase or any enrolled key restores the data. **If you lose the phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.**
 
 ## Sync hub
 
-One Linux server holds a read-only MariaDB replica and the attachments for each customer. Plan for about 100 laptops on 16 cores, 64 GB RAM and 2 TB NVMe. Sizing, key management, and why each choice was made are in `ARCHITECTURE.md`.
+The hub stores ciphertext for each customer and nothing it can decrypt. There is no MariaDB on the hub and no server-held data key. Plan for about 100 laptops on 16 cores, 64 GB RAM and 2 TB NVMe: the hub is an object store plus sshd, so the RAM budget is the OS and the upload buffers, not a hundred database replicas. Sizing and the key split are in `ARCHITECTURE.md`.
 
 ```bash
 export LOGICETHOS_HUB_ROOT=/var/lib/logicethos-hub
 cd server
 python3 -m logicethos_hub init
 python3 -m logicethos_hub add-customer harbour --hub-host hub.example.com --out harbour.pair.json
-python3 -m logicethos_hub serve
 python3 -m logicethos_hub list
+python3 -m logicethos_hub status harbour
 python3 -m logicethos_hub suspend-customer harbour
-python3 -m logicethos_hub remove-customer harbour --shred
 ```
 
-`harbour.pair.json` is the only copy of that laptop's tunnel private key. Put it on the laptop as `cloud-pairing.json` inside the app data directory. The desktop app then opens the tunnel and rsyncs attachments. To rehearse the whole path on one machine, with two fake laptops:
+`harbour.pair.json` is an SSH transport key. It can upload and download ciphertext. It cannot decrypt it. Put it on the laptop as `cloud-pairing.json` inside the app data directory. The data key is created on the laptop and is not in that file.
+
+To rehearse two customers, a disconnect, and a restore onto a fresh database:
 
 ```bash
-python3 server/prove_sync.py
+python3 server/prove_zk.py
 ```
 
-That script checks replication across a disconnect, that a second customer is unaffected, that a non-ERP database is not replicated, that attachment files land on the encrypted volume, and that destroying one customer's key does not unlock their ciphertext and does not touch the other customer.
+The script checks that hub objects do not contain the plaintext markers, that a row written while a laptop is offline is uploaded on the next push, that the other customer's store does not contain the first customer's secret, and that a new MariaDB restored with only the recovery phrase has the rows and the attachment. YubiKey enrolment of two keys is in `server/tests/test_zk.py` with a mock of FIDO2 hmac-secret. A real key has to be plugged in; this VM has none.
 
 ## Development
 
 ```bash
 python3 -m unittest tests.test_resolve_version tests.test_render_and_appliance
-(cd server && python3 -m unittest tests.test_hub_logic)
+(cd server && python3 -m unittest tests.test_hub_logic tests.test_zk)
 cd desktop && node --test test/*.test.js
 ```
 
@@ -137,7 +140,7 @@ cd desktop && node --test test/*.test.js
 | `scripts/package.sh` | Electron installers |
 | `runtime/` | Dockerfile, supervisor, MariaDB/nginx/Valkey templates, per-OS launchers |
 | `desktop/` | Electron shell and the status bar |
-| `server/` | Sync hub: per-customer replica, encrypted volume, SSH tunnel, `hubctl` |
+| `server/` | Zero-knowledge hub: ciphertext store, transport SSH, recovery phrase |
 | `ARCHITECTURE.md` | Why this shape, and the trade-offs |
 
 ## Verification
@@ -148,13 +151,13 @@ Linux, bubblewrap, ERPNext **v16.54.0** / Frappe **16.55.2** (resolved at build 
 - The Electron window shows the status bar and the ERPNext login page.
 - **Back up now** runs a full backup and the bar moves off "No backup yet".
 
-On this same machine, `server/prove_sync.py` ran the hub plus two simulated laptops:
+On this same machine, `server/prove_zk.py` ran two simulated customers against a hub that has no MariaDB:
 
-- Each replica is its own MariaDB 11.8 container (128 MB buffer pool, `read_only`, GTID, TLS, `replicate-do-db=frontend`).
-- A row written on a laptop while its tunnel was down did not appear on the hub, and did appear after the laptop dialled back in. The other laptop kept replicating the whole time.
-- A table outside `frontend` was not replicated.
-- An attachment file arrived through rsync and was not visible in the gocryptfs ciphertext.
-- Suspending one customer closed their SSH key and left the other replica connected (`lagSeconds: 0`).
-- Shredding the suspended customer's sealed key made their volume unmountable. The other customer's rows were still readable.
+- Each laptop encrypted its dump, binlog tails, and an attachment, and pushed them over its own SSH transport key.
+- The hub directories did not contain the plaintext markers. Alpha's secret was not in beta's store.
+- A row written while alpha was offline was absent from the hub until the next push, then present.
+- A fresh MariaDB, unlocked with alpha's recovery phrase only, replayed the base backup and the binlogs and got both rows and the attachment. Beta's row was not in that database.
 
-Not verified on real Windows or macOS hardware, or on a 100-customer server. WSL import, the Lima VM, code signing, an extra-app edition such as HRMS, and a laptop that really is on another network still need that hardware. The tunnel, replication, and encryption were proved here with containers on one host, which is the same software path, not the same network path.
+`server/tests/test_zk.py` checks the BIP39 test vector, that a phrase and two mock YubiKeys unwrap the same data key, and that a quota rejects another object. No YubiKey was plugged into this VM.
+
+Not verified on real Windows or macOS hardware, or on a 100-customer server, or with a physical YubiKey. WSL import, the Lima VM, code signing, an extra-app edition such as HRMS, and a laptop that really is on another network still need that hardware. The encrypted push and the phrase restore were proved here with containers on one host.

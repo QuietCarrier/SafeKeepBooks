@@ -1,4 +1,4 @@
-"""One sshd for every customer. Each key may listen on only its own loopback port."""
+"""One sshd for every customer. Each key may upload ciphertext for that customer only."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def write_sshd_config(hub: Path, port: int) -> Path:
                 "KbdInteractiveAuthentication no",
                 "PubkeyAuthentication yes",
                 "PermitRootLogin no",
-                "AllowTcpForwarding remote",
+                "AllowTcpForwarding no",
                 "GatewayPorts no",
                 "X11Forwarding no",
                 "AllowAgentForwarding no",
@@ -71,7 +71,7 @@ def write_sshd_config(hub: Path, port: int) -> Path:
 
 
 def ensure_system_user(username: str, home: Path) -> None:
-    home.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["sudo", "mkdir", "-p", str(home)], check=True)
     exists = subprocess.run(["id", username], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if not exists:
         subprocess.run(
@@ -90,8 +90,12 @@ def ensure_system_user(username: str, home: Path) -> None:
         )
     subprocess.run(["sudo", "chown", "-R", f"{username}:{username}", str(home)], check=True)
     subprocess.run(["sudo", "chmod", "755", str(home)], check=True)
-    # system accounts are created locked, which makes sshd reject the key.
-    subprocess.run(["sudo", "usermod", "-p", "*", username], check=True)
+    # Point the account at this hub's home. A previous hub left the old path,
+    # and sshd rejects a key whose directory is not inside the account's home.
+    subprocess.run(
+        ["sudo", "usermod", "-d", str(home), "-p", "*", "-s", str(SHELL_PATH), username],
+        check=True,
+    )
 
 
 def authorized_keys_line(public_key: str, tunnel_port: int) -> str:

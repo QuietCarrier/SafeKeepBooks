@@ -145,6 +145,11 @@ def run_once(pairing: dict, key: Path, known: Path, attachments: Path, tunnel: s
 
 
 def main() -> None:
+    raise SystemExit(
+        "laptop_agent.py is retired. It published a plaintext database through a reverse tunnel. "
+        "The hub is zero-knowledge: use server/zk_agent.py for status and server/prove_zk.py for the encrypted push."
+    )
+    return
     parser = argparse.ArgumentParser(description="Logic Ethos laptop sync connector")
     parser.add_argument("--pairing", required=True)
     parser.add_argument("--status", required=True)

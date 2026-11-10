@@ -5,8 +5,8 @@
  *
  * A source of "when was this company's data last made safe, and can I do it now?"
  * The status bar shows local and cloud together. `local` is a full bench backup.
- * `cloud` is the hub replica: GTID, ROW binlog, reached through the laptop's
- * outbound SSH tunnel. See server/logicethos_hub.
+ * `cloud` is an encrypted push of backups, binlogs and attachments.
+ * The hub stores ciphertext only. See server/logicethos_zk.
  *
  * @typedef {Object} BackupStatus
  * @property {'local'|'cloud'} provider

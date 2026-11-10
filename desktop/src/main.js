@@ -62,25 +62,75 @@ let cloudAgent = null;
 
 function startCloudAgent() {
   if (!runtime.dataDir) return;
-  const pairing = path.join(runtime.dataDir, "cloud-pairing.json");
-  const script = path.join(DEV_ROOT, "server", "laptop_agent.py");
-  if (!fs.existsSync(pairing) || !fs.existsSync(script)) return;
-  const attachments = path.join(runtime.dataDir, "sites", "frontend", "private", "files");
-  fs.mkdirSync(attachments, { recursive: true });
+  const pairingPath = path.join(runtime.dataDir, "cloud-pairing.json");
+  const script = path.join(DEV_ROOT, "server", "zk_agent.py");
+  if (!fs.existsSync(pairingPath) || !fs.existsSync(script)) return;
+  let pairing = {};
+  try {
+    pairing = JSON.parse(fs.readFileSync(pairingPath, "utf8"));
+  } catch (err) {
+    return;
+  }
+  if (pairing.version !== 2) return;
   cloudAgent = spawn(
     "python3",
-    [
-      script,
-      "--pairing", pairing,
-      "--status", path.join(runtime.dataDir, "cloud-status.json"),
-      "--attachments", attachments,
-      "--mysql-port", "18422",
-    ],
+    [script, "--pairing", pairingPath, "--status", path.join(runtime.dataDir, "cloud-status.json")],
     {
       env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
       stdio: "ignore",
     }
   );
+}
+
+function recoveryStatus() {
+  const warning = "Write down your recovery phrase. If you lose it and every YubiKey, nobody — including Logic Ethos — can restore your data.";
+  const dir = runtime.dataDir ? path.join(runtime.dataDir, "keys") : "";
+  const file = dir ? path.join(dir, "keystore.json") : "";
+  if (!file || !fs.existsSync(file)) {
+    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
+  }
+  try {
+    const store = JSON.parse(fs.readFileSync(file, "utf8"));
+    const methods = [];
+    if (store.recoveryConfirmed) methods.push("phrase");
+    if (store.yubikeys && store.yubikeys.length) methods.push("yubikey");
+    return {
+      exists: true,
+      confirmed: Boolean(store.recoveryConfirmed),
+      methods,
+      yubikeyCount: (store.yubikeys || []).length,
+      warning: store.recoveryConfirmed ? null : warning,
+    };
+  } catch (err) {
+    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
+  }
+}
+
+function zkCommand(args, stdin) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("python3", ["-m", "logicethos_zk", ...args], {
+      cwd: path.join(DEV_ROOT, "server"),
+      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.stderr.on("data", (chunk) => { err += chunk; });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code !== 0) {
+        reject(new Error((err || out).trim() || "Recovery command failed"));
+        return;
+      }
+      try {
+        resolve(out.trim() ? JSON.parse(out) : {});
+      } catch (parseError) {
+        reject(parseError);
+      }
+    });
+    if (stdin) child.stdin.end(stdin);
+    else child.stdin.end();
+  });
 }
 
 function stopCloudAgent() {
@@ -128,6 +178,7 @@ async function snapshot() {
     version: versions.erpnext || state.version || "",
     backup,
     cloud: cloudStatus,
+    recovery: recoveryStatus(),
   };
 }
 
@@ -303,6 +354,24 @@ ipcMain.handle("retry", async () => {
   }
   if (!runtime.proc || runtime.exited()) runtime.start();
   return snapshot();
+});
+ipcMain.handle("recovery-start", () => {
+  const dir = path.join(runtime.dataDir, "keys");
+  fs.mkdirSync(dir, { recursive: true });
+  return zkCommand(["start", "--dir", dir]);
+});
+ipcMain.handle("recovery-quiz", () => zkCommand(["quiz", "--dir", path.join(runtime.dataDir, "keys")]));
+ipcMain.handle("recovery-confirm", (_event, answers) => zkCommand(
+  ["confirm", "--dir", path.join(runtime.dataDir, "keys")],
+  JSON.stringify({ answers: answers || {} })
+));
+ipcMain.handle("recovery-enroll", async (_event, label) => {
+  const dir = path.join(runtime.dataDir, "keys");
+  try {
+    return await zkCommand(["enroll-yubikey", "--dir", dir, "--label", label || "YubiKey"]);
+  } catch (err) {
+    return { ok: false, message: err.message || "No YubiKey responded" };
+  }
 });
 ipcMain.handle("open-logs", () => {
   const log = runtime.dataDir ? path.join(runtime.dataDir, "logs") : "";

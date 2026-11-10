@@ -110,9 +110,9 @@ The status bar calls a `BackupProvider`:
 
 `local` runs `bench --site <site> backup --with-files`, keeps the newest 7 groups of backup files, and records the timestamp in `backup-status.json`. Health is computed in the shell from that timestamp so it moves from green to amber to red as time passes without another backup. Defaults are 24 hours and 72 hours, set by the edition.
 
-`cloud` returns `available: false`. Its `details` name the intended transport: MariaDB replication, `binlog_format=ROW`, GTID. It does not open a socket. When that work starts, a new class implements the same methods and the edition sets `"backup": { "provider": "cloud" }`. The status object already has a free-form `details` bag for binlog file, GTID and replica lag.
+`cloud` reads `cloud-status.json`, written by `server/zk_agent.py` when a version-2 pairing file is present. It reports last upload, lag, and connection. It does not have the data key. The status bar also reads `keys/keystore.json` and keeps a warning up until the recovery phrase has been confirmed. The phrase itself is not in that status object.
 
-## MariaDB, ready for that replica
+## MariaDB on the laptop
 
 `runtime/render_config.py` writes a complete `--defaults-file`, not a snippet dropped into Debian's `my.cnf`. With the default edition the server has:
 
@@ -124,7 +124,7 @@ The status bar calls a `BackupProvider`:
 - `innodb-use-native-aio = 0` because user namespaces often cannot use native AIO
 - `bind-address = 127.0.0.1`
 
-`STATEMENT` binlog format is rejected. Opening the port, or pointing `bind-address` at a private interface, is a deliberate edit in the edition or in `runtime-override.json`. Until cloud sync exists, the books are not reachable from the LAN.
+`STATEMENT` binlog format is rejected. Opening the port, or pointing `bind-address` at a private interface, is a deliberate edit in the edition or in `runtime-override.json`. Cloud sync does not need that port open: the laptop reads its own binlogs, encrypts them, and uploads the ciphertext.
 
 Valkey (BSD-3-Clause) speaks the Redis protocol Frappe expects. Debian's Redis 8 package is the relicensed upstream, which does not combine cleanly with a GPL distribution, so the image installs `valkey-server`. There is no `maxmemory` eviction policy: this instance holds the job queue as well as the cache. The system of record is MariaDB.
 
@@ -165,56 +165,57 @@ GitHub Actions (`.github/workflows/build.yml`) builds that rootfs once on Ubuntu
 
 ## Sync hub
 
-The hub is a separate tree in `server/`. A laptop stays the source of truth. The hub keeps a read-only copy so a lost laptop is not the only copy of the books, and so a later reporting server can read without dialling every shop.
+The hub is a ciphertext store. Logic Ethos must not be able to read a customer's books, so the hub does not run MariaDB and it does not hold a decryption key. A lost laptop is recovered by restoring an encrypted base backup and replaying encrypted binlogs on a new computer, after the customer unlocks them.
 
 ```
-laptop MariaDB (GTID, ROW, 14-day binlogs, 127.0.0.1)
-        ^
-        |  SSH reverse tunnel, outbound from the laptop
-        |
-hub sshd  ---- one Unix account and one key per customer
-        |
-        +-- MariaDB container, replicate-do-db = that customer's database
-        +-- gocryptfs mount: datadir + attachments
+laptop
+  data key (random 256-bit, stays on the device)
+    wrapped by a 24-word BIP39 phrase
+    wrapped again by each enrolled YubiKey (FIDO2 hmac-secret)
+    wrapped for daily use by device.key, which is never uploaded
+  MariaDB (ROW binlog, 14 days, 127.0.0.1)
+    |  encrypt dump, binlog bytes, attachment chunks
+    v
+  SSH transport key  ---- different key, command-only, no port forward
+    |
+hub sshd, one Unix account per customer
+    objects/<sha256>     opaque ciphertext
+    meta.json            size, time, kind, quota
 ```
 
-### One MariaDB container per customer
+### What is pushed
 
-A shared MariaDB cannot be crypto-shredded, because InnoDB mixes customers in one tablespace, and a crash or a bad `CHANGE MASTER` would take every replica down. systemd `mariadb@` instances would isolate the datadir but would still share one network namespace, one package upgrade, and one restart. A container (Podman or Docker; this repo uses Docker because that is what the build machine already runs, and Podman is the same OCI shape) gives each customer their own process, a 512 MB memory cap, and a volume that can be deleted on its own.
+While the laptop is online it uploads three kinds of ciphertext:
 
-Each replica is started with `innodb_buffer_pool_size=128M`, `max_connections=30`, `read_only=1`, `binlog_format=ROW`, and `replicate-do-db` set to the ERPNext database (`frontend`). TLS is required on the replication user. The replica follows `MASTER_USE_GTID=slave_pos` and checks the laptop certificate against the hub CA.
+1. A periodic full dump (`mariadb-dump --single-transaction --master-data=2 --flush-logs`). The binlog file and position are inside the encrypted object, so the hub cannot tell them apart from the dump.
+2. The bytes appended to each binlog file since the last push. After a disconnect the next push sends the tail. The laptop keeps 14 days of binlogs, so that is the catch-up window. Online, the gap is one push interval: the proof path pushes immediately, and the intended steady state is well under a minute.
+3. Attachments, one encrypted object per file, deduplicated by a hash that stays in the laptop's cursor. The hub stores the ciphertext hash only, so it does not learn which files are identical. A manifest, also encrypted, maps paths to those objects.
 
-Busy customers can be raised to 256 MB. A hundred replicas at 128 MB is 12.8 GB of buffer pools. Allow about 200 MB of real RSS each once the threads and the OS cache are counted, plus a 512 MB cap so one replica cannot grow without bound: 100 × 512 MB = 50 GB, inside a 64 GB server, with the rest for the OS. CPU is not the limit. Replication apply is single-threaded per customer and these are laptops, not shops running thousands of transactions a minute. Sixteen cores are enough. Disk planning is 15 GB per customer (database, attachments, short replica binlogs): 100 × 15 GB = 1.5 TB, leaving about 500 GB free on a 2 TB NVMe. Alert at 80 percent full.
+Restore on a new machine: unwrap the data key with the phrase or any enrolled YubiKey, load the newest base dump, concatenate each binlog from the uploaded byte ranges, and run `mariadb-binlog --start-position` from the dump's position. Then write the attachments back from the manifest.
 
-### gocryptfs, not LUKS
+### Why this is not a replica
 
-LUKS is the faster block device, and it is the right choice if a replica later has to match a busy primary. It is a poor fit for a hundred independently shredded customers: each volume has a fixed size, each needs a loop device or an LVM volume, and destroying one key means a dm-crypt mapping that must not be confused with the other ninety-nine.
-
-gocryptfs encrypts one directory with one passphrase. The directory grows with the customer. The passphrase is that customer's key. Deleting it leaves ciphertext that cannot be mounted. MariaDB and the attachment tree for that customer live only under that mount. Other customers' mounts stay up. The cost is FUSE latency on the replica, which is acceptable because the replica is not the laptop's OLTP path.
+A live MariaDB replica on the hub would be plaintext in that process, or it would need a key the hub holds. Either one means Logic Ethos can read the books. gocryptfs or LUKS with a server-held passphrase has the same property: the operator who mounts the volume can read it. Those designs are not used. `server/prove_sync.py` and `server/laptop_agent.py` exit with a pointer at the zero-knowledge path so they are not run by habit.
 
 ### Keys
 
-The hub has one 32-byte master key, mode 600, in the hub directory. Each customer's volume passphrase, replica root password, and replica client key are sealed with AES-GCM under that master key (`secret.sealed`). The plaintext passphrase exists on disk only while a volume is being mounted, in a mode-600 file that is overwritten and unlinked immediately afterwards.
+The data key is 32 random bytes created on first launch. The recovery phrase is a 24-word BIP39 mnemonic. The key-encryption key is the first 32 bytes of the BIP39 seed (PBKDF2-HMAC-SHA512, empty passphrase, 2048 rounds). The phrase is shown once, then the customer types three words from it. The pending copy is overwritten and deleted. It is not written to the hub and not written into a log.
 
-Crypto-shred is `remove-customer --shred`: unmount, overwrite `secret.sealed`, delete it. The gocryptfs directory can stay or be deleted; without the passphrase it does not decrypt. Back up `master.key` and the sealed files **separately** from the ciphertext, offline. Losing the master key loses every replica. The laptops are still the source of truth. Losing one sealed file loses only that customer's replica.
+YubiKey backup uses FIDO2 hmac-secret rather than age-plugin-yubikey or a PIV slot. hmac-secret computes HMAC-SHA256 inside the key from a salt the laptop stores; the HMAC key does not leave the token, and each token can wrap the same data key. age-plugin-yubikey needs the `age` recipient format and a plugin on every restore. PIV can be told to export a key, which is the wrong default for a backup that must stay inside the token. More than one key can be enrolled. Either the phrase or any one of those keys unwraps the data key. The tests use `MockHmacSecret`, which does the same HMAC in process. A real enrolment needs the key plugged in and a CTAP dialogue; the desktop button reports that no key responded when none is present.
 
-The laptop's SSH private key and MariaDB server key are written once into the pairing file and are not kept on the hub. The operator has to get that file onto the laptop (the app data file `cloud-pairing.json`). If it is lost before import, add the customer again under a new id.
+`device.key` wraps the data key for ordinary runs so the phrase is not typed every time. It is mode 600 in the app data directory and is never uploaded. Losing the laptop loses `device.key`. The phrase or a YubiKey still opens the hub copies.
 
-### SSH reverse tunnel, not WireGuard
+**If the customer loses the phrase and every enrolled YubiKey, the data cannot be recovered by anyone, including Logic Ethos.** There is no master key on the server to fall back to.
 
-WireGuard (kernel on the hub, wireguard-go on the laptop) gives a stable address and is the better long-term transport if customers roam across networks that break long-lived TCP. It is also a second daemon, a key and an address per peer, and a userspace implementation to ship inside the desktop app. Revoking one peer on a shared interface is easy to get wrong.
-
-SSH is already the transport rsync expects. The laptop opens an outbound session to the hub's sshd. `ssh -N -R 127.0.0.1:<port>:127.0.0.1:<local-mariadb>` publishes the laptop database on the hub's loopback only. No port is opened on the shop router. Each customer is a Unix account `le-<id>` with one key, `permitlisten` locked to that port, and a shell that only answers `status` or `rsync`. Suspending a customer truncates their `authorized_keys` and kills their sshd session. The other accounts are not in that file. Attachments are `rsync` over the same key, into the gocryptfs mount.
-
-The replica is configured with `MASTER_PORT` set to the tunnel port, not the laptop's real port. When the session drops, the replica's IO thread loses the connection even if the laptop MariaDB is still running. When the laptop dials back in, within the 14-day binlog window, GTID resumes. The status bar and `hubctl status` warn once the laptop has been offline for 12 of those 14 days.
+The SSH key in the pairing file is a different key. It authenticates `put`, `get`, and `list` for that customer. `authorized_keys` is `restrict` with no port forwarding, so it cannot publish the laptop's database. Suspending a customer truncates that file. Other customers are other Unix accounts. Quotas are per customer, default 20 GiB, and a full quota rejects the next object. `list` returns sizes and times only.
 
 ### Desktop status
 
-`server/laptop_agent.py` is the connector. The Electron main process starts it when `cloud-pairing.json` is present. It writes `cloud-status.json`. The cloud provider turns that into the second cluster on the status bar: connection, last sync, lag, and the retention warning. **Back up now** is still the local full backup. Cloud sync is continuous, not a second button.
+The bar shows the local bench backup and the cloud upload side by side. Until `keys/keystore.json` says the phrase was confirmed, a strip across the window says that losing the phrase and every YubiKey makes the data unrecoverable, and offers the ceremony. **Back up now** is still the local full backup. Cloud sync is the encrypted push, not a second button.
 
 ## What has been run, and what has not
 
-The Linux bubblewrap path is the one this repository can prove: build the rootfs, start it, load the ERPNext login page under the status bar, and take a backup that updates the bar. See the README for the result of that run.
+The Linux bubblewrap path has been run: the rootfs starts, the ERPNext login page loads under the status bar, and a backup updates the bar. `server/prove_zk.py` has been run on this host with two MariaDB containers acting as laptops and a hub that stores only ciphertext. See the README for the result.
 
 Not yet run on real hardware:
 
@@ -222,4 +223,5 @@ Not yet run on real hardware:
 - macOS Lima / Virtualization.framework, including Apple Silicon.
 - Code signing (Authenticode, Apple Developer ID). Unsigned installers will be warned about by Windows SmartScreen and macOS Gatekeeper.
 - A second edition that compiles an extra app such as HRMS. The manifest and the `bench get-app` step are in the build; the default image only adds MariaDB and Valkey on top of the official ERPNext image.
-- A laptop on another network. The hub path below was proved with two containers on this host. The packets still went through SSH, but not through a customer firewall.
+- A laptop on another network. The encrypted push was proved with containers on this host. The packets went through SSH to `127.0.0.1`, not through a customer firewall.
+- A physical YubiKey. Enrolment of two keys is unit-tested with a mock of hmac-secret. The desktop button looks for a FIDO2 device and stops when none answers.

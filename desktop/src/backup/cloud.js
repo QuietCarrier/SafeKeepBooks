@@ -5,9 +5,9 @@ const path = require("path");
 const { formatRelative, formatAbsolute } = require("./health");
 
 /**
- * Cloud sync status for the hub replica of this laptop.
- * The connector (server/laptop_agent.py) writes cloud-status.json.
- * This provider does not open MariaDB itself.
+ * Cloud sync status for the zero-knowledge hub.
+ * The connector (server/zk_agent.py) writes cloud-status.json.
+ * This provider does not open MariaDB and does not see the data key.
  */
 function assessCloud(raw, now = Date.now()) {
   if (!raw || !raw.paired) {
@@ -48,15 +48,15 @@ function assessCloud(raw, now = Date.now()) {
       health = "red";
       healthLabel = "Lagging";
     }
-  } else if (raw.connection === "connecting") {
+  } else if (raw.connection === "connecting" || raw.connection === "idle") {
     health = "amber";
-    healthLabel = "Connecting";
+    healthLabel = raw.connection === "idle" ? "Ready" : "Connecting";
   } else if (raw.connection === "suspended") {
     health = "red";
     healthLabel = "Suspended";
   }
   const lagText = lag == null ? "" : lag <= 1 ? " Lag under a second." : ` Lag ${lag}s.`;
-  const message = raw.warning || raw.lastError || `Hub link is ${raw.connection || "offline"}.${lagText}`;
+  const message = raw.warning || raw.lastError || raw.message || `Hub link is ${raw.connection || "offline"}.${lagText}`;
   return {
     provider: "cloud",
     providerLabel: "Cloud sync",
@@ -72,8 +72,8 @@ function assessCloud(raw, now = Date.now()) {
     warning: raw.warning || null,
     lastError: raw.lastError || null,
     details: {
-      transport: "ssh-reverse-tunnel",
-      replication: "mariadb-gtid",
+      transport: "ssh-ciphertext",
+      replication: "client-encrypted-binlog",
       binlogFormat: "ROW",
     },
   };
@@ -92,8 +92,8 @@ class CloudBackupProvider {
       available: true,
       supportsFullBackup: false,
       supportsIncremental: true,
-      transport: "ssh-reverse-tunnel",
-      replication: "mariadb-gtid",
+      transport: "ssh-ciphertext",
+      replication: "client-encrypted-binlog",
       binlogFormat: "ROW",
     };
   }

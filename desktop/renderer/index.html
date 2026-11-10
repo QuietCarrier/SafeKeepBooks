@@ -40,6 +40,10 @@
       <button id="backup-button" type="button">Back up now</button>
     </div>
   </header>
+  <div id="recovery-banner" class="recovery-banner" hidden>
+    <p><strong>No recovery method confirmed.</strong> <span id="recovery-banner-text"></span></p>
+    <button id="recovery-open" type="button">Write down the recovery phrase</button>
+  </div>
   <main id="content">
     <section id="stage">
       <div id="progress" class="card" hidden>
@@ -72,6 +76,26 @@
     </section>
     <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
   </main>
+  <div id="recovery-dialog" class="recovery-dialog" hidden>
+    <form id="recovery-card" class="card">
+      <p class="eyebrow">Recovery</p>
+      <h1 id="recovery-title">Write down this phrase</h1>
+      <p id="recovery-warning" class="lede"></p>
+      <ol id="recovery-words" class="phrase"></ol>
+      <div id="recovery-quiz" hidden></div>
+      <p id="recovery-result" class="lede" hidden></p>
+      <label id="recovery-wrote" class="check">
+        <input id="recovery-ack" type="checkbox" />
+        I wrote this phrase on paper. I understand that losing it and every YubiKey means nobody can recover the data.
+      </label>
+      <p id="recovery-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="recovery-next" type="submit">I wrote it down</button>
+        <button id="recovery-enroll" type="button" class="ghost">Enrol a YubiKey</button>
+        <button id="recovery-close" type="button" class="ghost">Close</button>
+      </div>
+    </form>
+  </div>
   <script src="renderer.js"></script>
 </body>
 </html>
