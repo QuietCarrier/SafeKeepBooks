@@ -16,9 +16,82 @@ if [[ ! -d node_modules/electron ]]; then
   npm install --save-dev electron electron-builder
 fi
 
+# The published tag is the version customers see. package.json is the fallback
+# for a local package that is not a tag build.
+VERSION="$(node -p "require('./package.json').version")"
+if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
+  VERSION="${GITHUB_REF_NAME#v}"
+fi
+BUILDER_ARGS=(--config electron-builder.yml -c.extraMetadata.version="$VERSION")
+
+# electron-builder 25 embeds an AppImage runtime that dlopen()s libfuse.so.2.
+# Ubuntu 22.04 and newer do not install that library. The static type-2 runtime
+# links libfuse itself and mounts through /dev/fuse from fuse3.
+embed_static_appimage_runtime() {
+  local appimage="$1"
+  local machine
+  machine="$(uname -m)"
+  local runtime_name="runtime-${machine}"
+  local runtime="$ROOT/build/appimage-runtime/${runtime_name}"
+  local url="https://github.com/AppImage/type2-runtime/releases/download/20251108/${runtime_name}"
+  mkdir -p "$(dirname "$runtime")"
+  if [[ ! -s "$runtime" ]]; then
+    curl -fsSL -o "$runtime.partial" "$url"
+    mv "$runtime.partial" "$runtime"
+  fi
+  python3 - "$appimage" "$runtime" <<'PY'
+import os
+import struct
+import sys
+appimage, runtime = sys.argv[1:]
+with open(appimage, "rb") as handle:
+    payload = handle.read()
+offset = None
+start = 0
+while True:
+    found = payload.find(b"hsqs", start)
+    if found < 0 or found + 32 > len(payload):
+        break
+    major, minor = struct.unpack_from("<HH", payload, found + 28)
+    block = struct.unpack_from("<I", payload, found + 12)[0]
+    if major == 4 and minor == 0 and block in (4096, 8192, 16384, 32768, 65536, 131072):
+        offset = found
+        break
+    start = found + 4
+if offset is None:
+    raise SystemExit(f"No squashfs v4 payload in {appimage}")
+with open(runtime, "rb") as handle:
+    runtime_bytes = handle.read()
+if not runtime_bytes.startswith(b"\x7fELF"):
+    raise SystemExit(f"{runtime} is not an ELF runtime")
+tmp = appimage + ".static"
+with open(tmp, "wb") as handle:
+    handle.write(runtime_bytes)
+    handle.write(payload[offset:])
+os.chmod(tmp, 0o755)
+os.replace(tmp, appimage)
+print(f"Embedded static AppImage runtime at {appimage} (squashfs offset {offset})")
+PY
+}
+
 case "$(uname -s)" in
   Linux)
-    npx electron-builder --linux dir deb AppImage --config electron-builder.yml
+    shopt -s nullglob
+    rm -f "$ROOT/dist/"*.AppImage
+    npx electron-builder --linux dir deb AppImage "${BUILDER_ARGS[@]}"
+    appimages=("$ROOT/dist/"*.AppImage)
+    if [[ ${#appimages[@]} -eq 0 ]]; then
+      echo "electron-builder did not write an AppImage" >&2
+      exit 1
+    fi
+    for appimage in "${appimages[@]}"; do
+      embed_static_appimage_runtime "$appimage"
+      renamed="$ROOT/dist/SafeKeepBooks-${VERSION}-$(uname -m).AppImage"
+      if [[ "$appimage" != "$renamed" ]]; then
+        mv -f "$appimage" "$renamed"
+      fi
+      echo "AppImage: $renamed"
+    done
     STAGE="$ROOT/dist/safekeepbooks-linux-installer"
     rm -rf "$STAGE"
     mkdir -p "$STAGE"
@@ -44,10 +117,10 @@ case "$(uname -s)" in
     echo "Linux installer: $ROOT/dist/SafeKeepBooks-linux-x64-installer.tar.zst"
     ;;
   Darwin)
-    npx electron-builder --mac dmg --config electron-builder.yml
+    npx electron-builder --mac dmg "${BUILDER_ARGS[@]}"
     ;;
   MINGW*|MSYS*|CYGWIN*)
-    npx electron-builder --win nsis --config electron-builder.yml
+    npx electron-builder --win nsis "${BUILDER_ARGS[@]}"
     ;;
   *)
     echo "Unsupported OS $(uname -s)" >&2

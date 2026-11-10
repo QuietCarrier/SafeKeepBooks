@@ -26,7 +26,9 @@ The first window asks for the administrator. The desk then asks for the company 
 
 ## Install on Ubuntu
 
-Download the `.deb` or the `.AppImage` from the GitHub Release. The `.deb` depends on `bubblewrap`. The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/safekeepbooks` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
+On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. An AppImage is published as well (`SafeKeepBooks-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`.
+
+The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/safekeepbooks` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
 
 Developers can package that same small app with:
 
@@ -34,7 +36,7 @@ Developers can package that same small app with:
 ./scripts/package.sh editions/logic-ethos-uk.json
 ```
 
-`safekeepbooks.deb` and `safekeepbooks.AppImage` are written under `dist/`.
+`SafeKeepBooks-<version>-amd64.deb` and `SafeKeepBooks-<version>-x86_64.AppImage` are written under `dist/`. The version matches `package.json`, or the `v*` tag when the package is built in GitHub Actions.
 
 ## Build the runtime
 
@@ -79,9 +81,9 @@ From a machine with the rootfs already built:
 
 | OS | What the script produces | Customer install |
 | --- | --- | --- |
-| Linux | `dist/SafeKeepBooks-linux-x64-installer.tar.zst`, plus `safekeepbooks.deb` and `safekeepbooks.AppImage` | Unpack the tar and run `install-linux.sh`. That installs a menu entry for the current user under `~/.local/lib/safekeepbooks`. No root. The `.deb` depends on `bubblewrap` and is the shell; the tar is the full install because it also carries the runtime. |
-| Windows | NSIS `.exe` and `.msi` (when `package.sh` is run on Windows, or by CI) | One administrator prompt the first time, so WSL2 can be enabled. A reboot if Windows asks. The app imports the rootfs with `wsl --import`. |
-| macOS | `.dmg` (when run on macOS, or by CI) | macOS 13 or newer. Lima starts the rootfs with Apple's Virtualization framework. No Docker Desktop. |
+| Linux | `SafeKeepBooks-<version>-amd64.deb` and `SafeKeepBooks-<version>-x86_64.AppImage` | On Ubuntu or Debian, the `.deb` is the simplest option. It depends on `bubblewrap`. The AppImage runs without `libfuse2`. |
+| Windows | `SafeKeepBooks-<version>-windows-<arch>.exe` (when `package.sh` is run on Windows, or by CI) | Untested preview. One administrator prompt the first time, so WSL2 can be enabled. |
+| macOS | `SafeKeepBooks-<version>-mac-<arch>.dmg` (when run on macOS, or by CI) | Untested preview. macOS 13 or newer. |
 
 CI is `.github/workflows/build.yml`. It packages the small app for Linux (AppImage and `.deb`), Windows (NSIS) and macOS (dmg) on **Build desktop** (`workflow_dispatch`) or a `v*` tag. A tag also publishes a GitHub Release. Windows and Mac jobs are untested previews and do not block the Linux release. `.github/workflows/test.yml` runs the unit tests on every push.
 

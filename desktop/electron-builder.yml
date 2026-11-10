@@ -46,9 +46,13 @@ linux:
   maintainer: Logic Ethos Ltd
   synopsis: Accounts, stock and operations for UK businesses
   description: SafeKeepBooks, built on ERPNext. MariaDB and Redis-compatible Valkey are bundled. No Docker Desktop required.
-  artifactName: safekeepbooks.${ext}
+  artifactName: SafeKeepBooks-${version}-${arch}.${ext}
 # electron-builder 25 rejects depends on linux. It belongs to the deb target.
+# The AppImage is renamed to uname -m (x86_64) after the static runtime is embedded.
+appImage:
+  artifactName: SafeKeepBooks-${version}-${arch}.AppImage
 deb:
+  artifactName: SafeKeepBooks-${version}-${arch}.deb
   depends:
     - bubblewrap
 win:
