@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("logicethos", {
   wizardStage: (next, dataDir) => ipcRenderer.invoke("wizard-stage", next, dataDir),
   wizardMode: (mode) => ipcRenderer.invoke("wizard-mode", mode),
   wizardLogOpen: (open) => ipcRenderer.invoke("wizard-log-open", open),
+  consoleSubmit: (body) => ipcRenderer.invoke("console-submit", body),
   copyInstallerLog: () => ipcRenderer.invoke("copy-installer-log"),
   openInstallerLog: () => ipcRenderer.invoke("open-installer-log"),
   retry: () => ipcRenderer.invoke("retry"),

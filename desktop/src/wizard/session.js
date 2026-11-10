@@ -49,7 +49,8 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
     frappeVersion: "",
     revision: 1,
     log: [],
-    logOpen: false,
+    logOpen: true,
+    prompt: null,
     overall: { received: 0, total: 0 },
   };
   const layerClock = new Map();
@@ -84,8 +85,9 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
       frappeVersion: session.frappeVersion,
       revision: session.revision,
       log: session.log,
-      logOpen: session.logOpen,
+      logOpen: true,
       logPath: installerLog.logFile(),
+      prompt: session.prompt,
       overall: session.overall,
     };
   }
@@ -160,6 +162,7 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
           else if (event.type === "manifest-ok") note(`Verified manifest ${event.digest} from ${event.url}`);
           else if (event.type === "blob-start") note(`Blob ${event.url} expected ${event.digest}${event.resumed ? " (resuming)" : ""}`);
           else if (event.type === "blob-ok") note(`Verified ${event.digest} (${formatBytes(event.size)})${event.cached ? " already in the cache" : ""} from ${event.url}`);
+          else if (event.type === "extract") note(`Extracting layer ${event.layer}/${event.layers} ${event.digest}`);
           else if (event.type === "error") note(`Error fetching ${event.url || ""}: ${event.message}`);
         },
         onProgress: (event) => {
@@ -191,7 +194,9 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
           session.overall.received = doneBefore + (Number(event.received) || 0);
           if (Date.now() - clock.logged > 2000) {
             clock.logged = Date.now();
-            note(`${item.name} layer ${event.layer}/${event.layers} ${event.url || ""} ${formatBytes(event.received)} / ${formatBytes(event.total)} ${formatRate(speed)} ETA ${formatEta(eta)}`);
+            const pct = event.total ? Math.min(100, Math.round((event.received / event.total) * 100)) : 0;
+            const overallPct = session.overall.total ? Math.min(100, Math.round((session.overall.received / session.overall.total) * 100)) : 0;
+            note(`${item.name} layer ${event.layer}/${event.layers} ${pct}% ${formatBytes(event.received)} / ${formatBytes(event.total)} ${formatRate(speed)} ETA ${formatEta(eta)} overall ${overallPct}% ${event.url || ""}`);
           }
           ping(false);
         },

@@ -23,6 +23,14 @@ if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
   VERSION="${GITHUB_REF_NAME#v}"
 fi
 BUILDER_ARGS=(--config electron-builder.yml -c.extraMetadata.version="$VERSION")
+# A v*-debug* tag is a fast check for the owner: Linux AppImage only.
+APPIMAGE_ONLY=0
+case "${GITHUB_REF_NAME:-}" in
+  *-debug*) APPIMAGE_ONLY=1 ;;
+esac
+if [[ "${LOGICETHOS_APPIMAGE_ONLY:-}" == "1" ]]; then
+  APPIMAGE_ONLY=1
+fi
 
 # electron-builder 25 embeds an AppImage runtime that dlopen()s libfuse.so.2.
 # Ubuntu 22.04 and newer do not install that library. The static type-2 runtime
@@ -78,7 +86,11 @@ case "$(uname -s)" in
   Linux)
     shopt -s nullglob
     rm -f "$ROOT/dist/"*.AppImage
-    npx electron-builder --linux dir deb AppImage "${BUILDER_ARGS[@]}"
+    if [[ "$APPIMAGE_ONLY" == "1" ]]; then
+      npx electron-builder --linux AppImage "${BUILDER_ARGS[@]}"
+    else
+      npx electron-builder --linux dir deb AppImage "${BUILDER_ARGS[@]}"
+    fi
     appimages=("$ROOT/dist/"*.AppImage)
     if [[ ${#appimages[@]} -eq 0 ]]; then
       echo "electron-builder did not write an AppImage" >&2
@@ -92,6 +104,10 @@ case "$(uname -s)" in
       fi
       echo "AppImage: $renamed"
     done
+    if [[ "$APPIMAGE_ONLY" == "1" ]]; then
+      echo "Debug package: AppImage only."
+      exit 0
+    fi
     STAGE="$ROOT/dist/mysecureerp-linux-installer"
     rm -rf "$STAGE"
     mkdir -p "$STAGE"

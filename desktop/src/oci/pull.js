@@ -142,6 +142,7 @@ async function pullAndUnpack({
         });
       }
     });
+    if (typeof onEvent === "function") onEvent({ type: "extract", digest, layer: i + 1, layers: layers.length, dest });
     await applyLayerBlob(blobPath, dest, layer.mediaType);
   }
   const receipt = {

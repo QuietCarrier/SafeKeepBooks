@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { createBackupProvider } = require("./backup/provider");
 const { backendLabel, formatAbsolute, formatRelative } = require("./backup/health");
@@ -246,8 +247,20 @@ async function snapshot() {
     message = (runtime.launchError && runtime.launchError.trim()) || message || `The backend stopped (exit ${runtime.exitCode}).`;
   }
   const versions = versionLine();
+  const runtimeLine = [state.phase, state.message].filter(Boolean).join(" — ");
+  if (runtimeLine && wizard.session.lastRuntimeLine !== runtimeLine && wizard.session.stage !== "done") {
+    wizard.session.lastRuntimeLine = runtimeLine;
+    wizard.note(`Runtime: ${runtimeLine}`);
+  }
+  const consoleActive = wizard.session.stage !== "done";
   return {
     productName: edition.productName,
+    console: {
+      active: consoleActive,
+      lines: wizard.session.log,
+      prompt: consoleActive ? wizard.session.prompt : null,
+      logPath: require("./installer-log").logFile(),
+    },
     publisher: edition.publisher,
     tagline: edition.tagline,
     phase,
@@ -505,6 +518,8 @@ app.whenReady().then(() => {
     guardNavigation(contents);
   });
   buildMenu();
+  logEnvironment();
+  if (wizard.session.stage !== "done") askForDataFolder();
   createWindow();
   explainUsernsRestriction();
   if (runtime.available()) runtime.start();
@@ -528,8 +543,181 @@ function suggestedFix(err) {
   if (/ENOTFOUND|ECONN|network|fetch/i.test(text)) {
     return "Check the network connection and try again. The activity log lists the URL that failed.";
   }
-  return "The activity log has the same error. Use Copy log if you need to send it.";
+    return "The console has the same error. Use Copy if you need to send it.";
 }
+
+function logEnvironment() {
+  wizard.note(`${edition.productName} ${app.getVersion()} starting on ${os.type()} ${os.release()} (${os.arch()}).`);
+  wizard.note(`Electron ${process.versions.electron}, Chromium ${process.versions.chrome}.`);
+  wizard.note(`Data folder default: ${runtime.dataDir}`);
+  try {
+    execFileSync("unshare", ["--user", "--map-root-user", "true"], { stdio: "ignore", timeout: 5000 });
+    wizard.note("User namespaces: available.");
+  } catch (err) {
+    wizard.note(`User namespaces: blocked (${err.message}). ${suggestedFix(err)}`);
+  }
+  try {
+    execFileSync("bwrap", ["--unshare-user", "--uid", "1000", "--gid", "0", "--ro-bind", "/", "/", "--", "/bin/true"], { stdio: "ignore", timeout: 5000 });
+    wizard.note("bubblewrap: can create a user namespace.");
+  } catch (err) {
+    wizard.note(`bubblewrap: could not create a user namespace. ${suggestedFix(err)}`);
+  }
+  const probe = path.join(os.tmpdir(), `mysecureerp-inotify-${process.pid}`);
+  try {
+    fs.writeFileSync(probe, "x");
+    const watcher = fs.watch(probe);
+    watcher.close();
+    wizard.note("inotify: this process can watch files. Chromium may still print 'inotify_init() failed: Too many open files (24)'. That is its own file watcher running out of handles. It does not drop keystrokes or clicks.");
+  } catch (err) {
+    wizard.note(`inotify: fs.watch failed (${err.code || ""} ${err.message}). Install continues. The Chromium inotify warning is not the click handler.`);
+  } finally {
+    fs.rmSync(probe, { force: true });
+  }
+  try {
+    const limit = execFileSync("bash", ["-lc", "ulimit -n"], { encoding: "utf8", timeout: 2000 }).trim();
+    wizard.note(`Open-file limit (ulimit -n): ${limit}`);
+  } catch (err) {
+    wizard.note(`Open-file limit: could not be read (${err.message}).`);
+  }
+  wizard.note("MySecureERP, built on ERPNext. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.");
+}
+
+function nextPrompt(prompt) {
+  wizard.session.promptSerial = (wizard.session.promptSerial || 0) + 1;
+  wizard.session.prompt = { ...prompt, serial: wizard.session.promptSerial };
+}
+
+function askForDataFolder() {
+  const folder = wizard.session.dataDir || runtime.dataDir;
+  wizard.session.stage = "location";
+  nextPrompt({
+    id: "location",
+    label: "Data folder. Press Enter to accept, or type another path.",
+    value: folder,
+    secret: false,
+  });
+  wizard.note(`Data folder [${folder}]. Press Enter to use it, or type another path.`);
+}
+
+function askForPassword() {
+  wizard.session.stage = "password";
+  nextPrompt({
+    id: "password",
+    label: "Administrator password (at least 8 characters), then Enter.",
+    value: "",
+    secret: true,
+  });
+  wizard.note("Administrator name Administrator, email admin@localhost.");
+  wizard.note("Type an administrator password of at least 8 characters and press Enter.");
+}
+
+function askRetry(step) {
+  wizard.session.failedStep = step;
+  nextPrompt({
+    id: "retry",
+    label: "Press Enter to try this step again.",
+    value: "",
+    secret: false,
+  });
+}
+
+async function beginRecovery() {
+  const dir = path.join(runtime.dataDir, "keys");
+  fs.mkdirSync(dir, { recursive: true });
+  const started = await zkCommand(["start", "--dir", dir]);
+  const words = started.words || [];
+  wizard.note(started.warning || "Write down the recovery phrase. If you lose it and every YubiKey, nobody can recover the data.");
+  words.forEach((word, index) => wizard.note(`${String(index + 1).padStart(2, " ")}. ${word}`));
+  const quiz = await zkCommand(["quiz", "--dir", dir]);
+  const questions = quiz.questions || [];
+  wizard.session.quiz = questions;
+  const ask = questions.map((item) => `word ${item.position}`).join(", ");
+  wizard.session.stage = "phrase";
+  nextPrompt({
+    id: "phrase",
+    label: `Type ${ask}, separated by spaces, then Enter.`,
+    value: "",
+    secret: false,
+  });
+  wizard.note(`Confirm the phrase. Type ${ask}, separated by spaces, then press Enter.`);
+}
+
+let consoleBusy = false;
+
+ipcMain.handle("console-submit", async (_event, body) => {
+  const id = body && body.id;
+  const typed = String((body && body.value) || "").trim();
+  let step = id;
+  if (consoleBusy) {
+    wizard.note("Still working on the previous step.");
+    return snapshot();
+  }
+  consoleBusy = true;
+  wizard.session.prompt = null;
+  try {
+    if (id === "retry") {
+      const step = wizard.session.failedStep || "location";
+      wizard.note(`Retrying ${step}.`);
+      if (step === "password") askForPassword();
+      else if (step === "phrase") await beginRecovery();
+      else askForDataFolder();
+      return snapshot();
+    }
+    if (id === "location") {
+      const dir = typed || wizard.session.dataDir || runtime.dataDir;
+      wizard.session.dataDir = dir;
+      runtime.dataDir = dir;
+      wizard.note(`Using data folder ${dir}`);
+      wizard.note("Downloading the pinned images from their registries.");
+      await wizard.download(() => broadcast());
+      wizard.install();
+      runtime.rootfs = path.join(dir, "runtime", "erpnext");
+      wizard.note("Starting MariaDB, Valkey and the site supervisor.");
+      if (!runtime.proc || runtime.exited()) runtime.start();
+      askForPassword();
+      return snapshot();
+    }
+    if (id === "password") {
+      if (typed.length < 8) {
+        wizard.note("Password must be at least 8 characters.");
+        wizard.note("Type a longer password and press Enter.");
+        askForPassword();
+        return snapshot();
+      }
+      wizard.note("Creating the site and the administrator. This takes a few minutes.");
+      await runtime.setup({ fullName: "Administrator", email: "admin@localhost", password: typed });
+      wizard.note("The site accepted the administrator.");
+      step = "phrase";
+      await beginRecovery();
+      return snapshot();
+    }
+    if (id === "phrase") {
+      const questions = wizard.session.quiz || [];
+      const parts = typed.split(/\s+/).filter(Boolean);
+      const answers = {};
+      questions.forEach((item, index) => {
+        answers[String(item.index)] = parts[index] || "";
+      });
+      const dir = path.join(runtime.dataDir, "keys");
+      await zkCommand(["confirm", "--dir", dir], JSON.stringify({ answers }));
+      wizard.note("Recovery phrase confirmed. It has been removed from this computer.");
+      wizard.note("The books are on this computer. The desk opens when the site is ready.");
+      wizard.session.stage = "done";
+      wizard.session.prompt = null;
+      return snapshot();
+    }
+    wizard.note(`Nothing to do for ${id || "that input"}.`);
+    return snapshot();
+  } catch (err) {
+    const reason = (err && err.message) || String(err);
+    wizard.note(`Failed: ${reason}`);
+    wizard.note(suggestedFix(err));
+    askRetry(step === "retry" ? wizard.session.failedStep : step);
+    return snapshot();
+  } finally {
+    consoleBusy = false;
+  }
+});
 
 ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
   wizard.note(`Action: ${next}${dataDir ? ` (data folder ${dataDir})` : ""}`);
@@ -570,7 +758,7 @@ ipcMain.handle("wizard-log-open", (_event, open) => {
 });
 ipcMain.handle("copy-installer-log", () => {
   clipboard.writeText((wizard.session.log || []).join("\n"));
-  wizard.note("Copied the activity log to the clipboard.");
+  wizard.note("Copied the console to the clipboard.");
   return snapshot();
 });
 ipcMain.handle("open-installer-log", () => {

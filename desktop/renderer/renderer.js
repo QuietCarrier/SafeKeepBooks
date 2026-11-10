@@ -76,6 +76,7 @@ function compactAge(iso) {
 }
 
 function apply(snap) {
+  window.applySnapshot = apply;
   lastSnap = snap;
   const product = snap.productName || "MySecureERP";
   document.title = product;
@@ -134,6 +135,9 @@ function apply(snap) {
     recoveryOffered = true;
     openRecovery();
   }
+
+  if (snap.console && window.mysecureerpConsole) window.mysecureerpConsole.render(snap.console);
+  if (snap.console && snap.console.active) return;
 
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {

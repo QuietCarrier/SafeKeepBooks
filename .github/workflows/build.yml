@@ -22,6 +22,8 @@ jobs:
             platform: win
           - os: macos-latest
             platform: mac
+    # Debug tags (v*-debug*) build the Linux AppImage only, so a check is not a full release.
+    if: ${{ matrix.platform == 'linux' || !contains(github.ref_name, '-debug') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -138,6 +140,21 @@ jobs:
 
           MySecureERP, built on ERPNext. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.
           EOF
-          gh release create "$tag" release-assets/* \
-            --title "MySecureERP ${tag}" \
-            --notes-file release-notes.md
+          if [[ "$tag" == *-debug* ]]; then
+            find release-assets -type f ! -name '*.AppImage' -delete
+            printf '%s\n' \
+              'Debug build. Linux x86_64 AppImage only. This is a pre-release so the setup console can be checked without waiting for Windows, Mac, the .deb or the tar.zst.' \
+              '' \
+              'The first window is one scrolling console. Press Enter to accept the data folder. The same text is written to ~/.config/MySecureERP/logs and to the terminal.' \
+              '' \
+              'Real clicks on the previous wizard did nothing because an invisible full-window layer sat on top of the buttons.' \
+              > release-notes.md
+            gh release create "$tag" release-assets/* \
+              --prerelease \
+              --title "MySecureERP ${tag}" \
+              --notes-file release-notes.md
+          else
+            gh release create "$tag" release-assets/* \
+              --title "MySecureERP ${tag}" \
+              --notes-file release-notes.md
+          fi

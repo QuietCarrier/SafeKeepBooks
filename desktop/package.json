@@ -1,7 +1,7 @@
 {
   "name": "mysecureerp",
   "productName": "MySecureERP",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "MySecureERP, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.",
   "homepage": "https://github.com/QuietCarrier/SafeKeepBooks",
