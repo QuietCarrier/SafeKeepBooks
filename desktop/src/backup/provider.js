@@ -6,7 +6,7 @@
  * A source of "when was this company's data last made safe, and can I do it now?"
  * The status bar shows local and cloud together. `local` is a full bench backup.
  * `cloud` is an encrypted push of backups, binlogs and attachments.
- * The hub stores ciphertext only. See server/logicethos_zk.
+ * The hub stores ciphertext only. The desktop unlocks it with the bundled key tool.
  *
  * @typedef {Object} BackupStatus
  * @property {'local'|'cloud'} provider

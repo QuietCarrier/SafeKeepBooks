@@ -38,6 +38,8 @@ extraResources:
     to: edition.json
   - from: linux/userns-restricted.txt
     to: userns-restricted.txt
+  - from: ../keys-rs/target/release/mysecureerp-keys
+    to: mysecureerp-keys
 asar: true
 afterPack: linux/after-pack.js
 linux:

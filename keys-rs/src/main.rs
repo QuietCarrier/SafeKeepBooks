@@ -1,0 +1,94 @@
+mod crypto;
+mod keystore;
+
+use crypto::{open_tree, seal_tree};
+use keystore::Dir;
+use std::env;
+use std::io::{self, Read};
+use std::path::PathBuf;
+
+fn main() {
+    let mut args = env::args().skip(1);
+    let cmd = args.next().unwrap_or_else(|| "help".into());
+    let mut dir = PathBuf::from(".");
+    let mut rest = Vec::new();
+    let mut argv = args.peekable();
+    while let Some(arg) = argv.next() {
+        if arg == "--dir" {
+            if let Some(value) = argv.next() {
+                dir = PathBuf::from(value);
+            }
+        } else {
+            rest.push(arg);
+        }
+    }
+    let result = dispatch(&cmd, &dir, &rest);
+    match result {
+        Ok(value) => println!("{value}"),
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String> {
+    let keys = Dir::new(dir.join("keys"));
+    match cmd {
+        "probe" => Ok(keys.probe().to_string()),
+        "slots" => Ok(serde_json::to_string(&keys.public_slots()?).unwrap()),
+        "enroll-passphrase" => {
+            let body = read_stdin()?;
+            let password = body["password"].as_str().unwrap_or("").to_string();
+            keys.enroll_passphrase(&password)?;
+            Ok(serde_json::to_string(&keys.public_slots()?).unwrap())
+        }
+        "phrase-start" => {
+            let words = keys.begin_phrase()?;
+            let quiz = keys.quiz()?;
+            Ok(serde_json::json!({"words": words, "questions": quiz, "warning": "If you lose this phrase and every security key, nobody can recover your books. MySecureERP cannot reset it."}).to_string())
+        }
+        "phrase-confirm" => {
+            let body = read_stdin()?;
+            let answers = body["answers"].as_object().cloned().unwrap_or_default();
+            keys.confirm_phrase(&answers)?;
+            Ok(serde_json::to_string(&keys.public_slots()?).unwrap())
+        }
+        "enroll-soft-fido" => {
+            let label = rest.first().map(|s| s.as_str()).unwrap_or("Software security key");
+            if env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() != Some("1") {
+                return Err("No security key is plugged in. A software key is only used when MYSECUREERP_SOFT_FIDO=1.".into());
+            }
+            keys.enroll_soft_fido(label)?;
+            Ok(serde_json::json!({"ok": true, "simulated": true, "slots": keys.public_slots()?}).to_string())
+        }
+        "remove-slot" => {
+            let id = rest.first().cloned().ok_or("Missing slot id")?;
+            let rotate = rest.iter().any(|arg| arg == "--rotate");
+            Ok(keys.remove_slot(&id, rotate)?.to_string())
+        }
+        "seal" => {
+            let dek = keys.unlock_device()?;
+            let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
+            let count = seal_tree(&dek, &target)?;
+            Ok(serde_json::json!({"sealed": count, "path": target}).to_string())
+        }
+        "open" => {
+            let dek = keys.unlock_device()?;
+            let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
+            let count = open_tree(&dek, &target)?;
+            Ok(serde_json::json!({"opened": count, "path": target}).to_string())
+        }
+        "help" => Ok("mysecureerp-keys probe|slots|enroll-passphrase|phrase-start|phrase-confirm|enroll-soft-fido|remove-slot|seal|open".into()),
+        other => Err(format!("Unknown command {other}")),
+    }
+}
+
+fn read_stdin() -> Result<serde_json::Value, String> {
+    let mut buf = String::new();
+    io::stdin().read_to_string(&mut buf).map_err(|err| err.to_string())?;
+    if buf.trim().is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+    serde_json::from_str(&buf).map_err(|err| err.to_string())
+}

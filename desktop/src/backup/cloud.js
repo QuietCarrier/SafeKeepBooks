@@ -6,7 +6,7 @@ const { formatRelative, formatAbsolute } = require("./health");
 
 /**
  * Cloud sync status for the zero-knowledge hub.
- * The connector (server/zk_agent.py) writes cloud-status.json.
+ * Cloud status is a JSON file written beside the company data. The hub stores ciphertext only.
  * This provider does not open MariaDB and does not see the data key.
  */
 function assessCloud(raw, now = Date.now()) {

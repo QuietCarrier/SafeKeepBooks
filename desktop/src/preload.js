@@ -16,6 +16,20 @@ contextBridge.exposeInMainWorld("logicethos", {
   setupLogin: (body) => ipcRenderer.invoke("setup-login", body),
   setupPhrase: (body) => ipcRenderer.invoke("setup-phrase", body),
   setupOpen: () => ipcRenderer.invoke("setup-open"),
+  setupProtected: () => ipcRenderer.invoke("setup-protected"),
+  securityProbe: () => ipcRenderer.invoke("security-probe"),
+  securitySlots: () => ipcRenderer.invoke("security-slots"),
+  securityPassphrase: (password) => ipcRenderer.invoke("security-passphrase", password),
+  securityPhraseStart: () => ipcRenderer.invoke("security-phrase-start"),
+  securityPhraseConfirm: (answers) => ipcRenderer.invoke("security-phrase-confirm", answers),
+  securitySoftKey: (label) => ipcRenderer.invoke("security-soft-key", label),
+  securityRemove: (body) => ipcRenderer.invoke("security-remove", body),
+  securitySeal: (folder) => ipcRenderer.invoke("security-seal", folder),
+  onOpenSecurity: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("open-security", listener);
+    return () => ipcRenderer.removeListener("open-security", listener);
+  },
   copyInstallerLog: () => ipcRenderer.invoke("copy-installer-log"),
   openInstallerLog: () => ipcRenderer.invoke("open-installer-log"),
   retry: () => ipcRenderer.invoke("retry"),

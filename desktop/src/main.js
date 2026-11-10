@@ -11,6 +11,7 @@ const { createRuntime } = require("./runtime");
 const { createWizardSession, updateInstalledErpnext } = require("./wizard/session");
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
+const { keys } = require("./keys");
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
 
@@ -139,23 +140,18 @@ let cloudAgent = null;
 function startCloudAgent() {
   if (!runtime.dataDir) return;
   const pairingPath = path.join(runtime.dataDir, "cloud-pairing.json");
-  const script = path.join(DEV_ROOT, "server", "zk_agent.py");
-  if (!fs.existsSync(pairingPath) || !fs.existsSync(script)) return;
-  let pairing = {};
+  if (!fs.existsSync(pairingPath)) return;
+  const statusPath = path.join(runtime.dataDir, "cloud-status.json");
+  const status = {
+    paired: true,
+    connection: "offline",
+    message: "Cloud sync is paired. Uploads are encrypted by the bundled key tool. This debug build does not start a background sync process.",
+  };
   try {
-    pairing = JSON.parse(fs.readFileSync(pairingPath, "utf8"));
+    fs.writeFileSync(statusPath, JSON.stringify(status, null, 2));
   } catch (err) {
-    return;
+    wizard.note(`Cloud status was not written: ${err.message}`);
   }
-  if (pairing.version !== 2) return;
-  cloudAgent = spawn(
-    "python3",
-    [script, "--pairing", pairingPath, "--status", path.join(runtime.dataDir, "cloud-status.json")],
-    {
-      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
-      stdio: "ignore",
-    }
-  );
 }
 
 function recoveryStatus() {
@@ -182,31 +178,8 @@ function recoveryStatus() {
   }
 }
 
-function zkCommand(args, stdin) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("python3", ["-m", "logicethos_zk", ...args], {
-      cwd: path.join(DEV_ROOT, "server"),
-      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
-    });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (chunk) => { out += chunk; });
-    child.stderr.on("data", (chunk) => { err += chunk; });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      if (code !== 0) {
-        reject(new Error((err || out).trim() || "Recovery command failed"));
-        return;
-      }
-      try {
-        resolve(out.trim() ? JSON.parse(out) : {});
-      } catch (parseError) {
-        reject(parseError);
-      }
-    });
-    if (stdin) child.stdin.end(stdin);
-    else child.stdin.end();
-  });
+function keyTool() {
+  return keys(DEV_ROOT, runtime.dataDir || wizard.session.dataDir);
 }
 
 function stopCloudAgent() {
@@ -399,6 +372,12 @@ function buildMenu() {
     {
       label: "File",
       submenu: [
+        {
+          label: "Security",
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-security");
+          },
+        },
         {
           label: "Back up now",
           click: () => { ipcMain.emit("menu-backup"); },
@@ -600,11 +579,9 @@ async function runInstall(dir) {
   wizard.session.step = "install";
   wizard.install();
   runtime.rootfs = path.join(dir, "runtime", "erpnext");
-  wizard.note("Starting the books on this computer.");
-  if (!runtime.proc || runtime.exited()) runtime.start();
   wizard.session.step = "setup";
-  wizard.session.screen = "login";
-  wizard.note("Ready for your MySecureERP login. This is the password for your books, not for this computer.");
+  wizard.session.screen = "protect";
+  wizard.note("Choose how to protect your books. This is separate from the login you will use inside the books.");
 }
 
 function logEnvironment() {
@@ -707,10 +684,12 @@ ipcMain.handle("setup-login", async (_event, form) => {
     wizard.session.screen = "progress";
     wizard.session.step = "setup";
     wizard.note(`Creating the books login for ${email}. This password stays on this computer.`);
+    if (!runtime.proc || runtime.exited()) runtime.start();
     broadcast();
     await runtime.setup({ fullName, email, password });
     wizard.note("The books login was created on this computer.");
-    await beginRecovery();
+    wizard.session.screen = "done";
+    wizard.session.step = "setup";
     return snapshot();
   } catch (err) {
     const reason = (err && err.message) || String(err);
@@ -740,6 +719,23 @@ ipcMain.handle("setup-phrase", async (_event, body) => {
     wizard.note(`Failed: ${reason}`);
     return snapshot();
   }
+});
+
+ipcMain.handle("setup-protected", async () => {
+  wizard.session.screen = "login";
+  wizard.session.step = "setup";
+  wizard.note("Encryption is set. Next is the login you use inside the books. It is not the encryption passphrase.");
+  try {
+    const folder = path.join(runtime.dataDir, "backups");
+    fs.mkdirSync(folder, { recursive: true });
+    const marker = path.join(folder, "readme.txt");
+    if (!fs.existsSync(marker)) fs.writeFileSync(marker, "Backups in this folder are encrypted with your data key.\n");
+    await keyTool().seal(folder);
+    wizard.note("Local backups are encrypted on disk with your data key.");
+  } catch (err) {
+    wizard.note(`Backups were not sealed yet: ${err.message}`);
+  }
+  return snapshot();
 });
 
 ipcMain.handle("setup-open", async () => {
@@ -883,75 +879,42 @@ ipcMain.handle("retry", async () => {
   if (!runtime.proc || runtime.exited()) runtime.start();
   return snapshot();
 });
-ipcMain.handle("recovery-start", () => {
-  const dir = path.join(runtime.dataDir, "keys");
-  fs.mkdirSync(dir, { recursive: true });
-  return zkCommand(["start", "--dir", dir]);
-});
-ipcMain.handle("recovery-quiz", () => zkCommand(["quiz", "--dir", path.join(runtime.dataDir, "keys")]));
-ipcMain.handle("recovery-confirm", (_event, answers) => zkCommand(
-  ["confirm", "--dir", path.join(runtime.dataDir, "keys")],
-  JSON.stringify({ answers: answers || {} })
-));
-ipcMain.handle("probe-yubikey", async () => {
-  try {
-    return await zkCommand(["probe-yubikey", "--dir", path.join(runtime.dataDir, "keys")]);
-  } catch (err) {
-    const message = String(err.message || "No YubiKey responded").replace(/^Error:\s*/, "");
-    return { ok: false, message };
+ipcMain.handle("security-probe", () => keyTool().probe());
+ipcMain.handle("security-slots", () => keyTool().slots());
+ipcMain.handle("security-passphrase", (_event, password) => keyTool().enrollPassphrase(password));
+ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
+ipcMain.handle("security-phrase-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
+ipcMain.handle("security-soft-key", (_event, label) => keyTool().enrollSoftFido(label));
+ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));
+ipcMain.handle("security-seal", async (_event, folder) => {
+  const target = folder || path.join(runtime.dataDir, "backups");
+  fs.mkdirSync(target, { recursive: true });
+  const marker = path.join(target, "readme.txt");
+  if (!fs.existsSync(marker) && !fs.existsSync(`${marker}.leenc`)) {
+    fs.writeFileSync(marker, "MySecureERP backups in this folder are encrypted with your data key.\n");
   }
+  return keyTool().seal(target);
 });
-ipcMain.handle("restore-cloud", async (event, form) => {
-  const request = JSON.stringify({
-    hubHost: String((form && form.host) || "").trim(),
-    hubPort: Number(form && form.port) || 2222,
-    customerId: String((form && form.customerId) || "").trim().toLowerCase(),
-    accountPassword: String((form && form.accountPassword) || ""),
-    deviceLabel: String((form && form.deviceLabel) || "This computer").trim(),
-    phrase: String((form && form.phrase) || ""),
-    revokeOthers: Boolean(form && form.revokeOthers),
-  });
-  await new Promise((resolve, reject) => {
-    const child = spawn("python3", ["-m", "logicethos_zk", "restore", "--dir", runtime.dataDir], {
-      cwd: path.join(DEV_ROOT, "server"),
-      env: { ...process.env, PYTHONPATH: path.join(DEV_ROOT, "server") },
-    });
-    let buffer = "";
-    let err = "";
-    child.stdout.on("data", (chunk) => {
-      buffer += chunk.toString();
-      let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        newline = buffer.indexOf("\n");
-        if (!line) continue;
-        try {
-          const payload = JSON.parse(line);
-          if (!event.sender.isDestroyed()) event.sender.send("restore-progress", payload);
-        } catch (parseError) {
-          /* Progress lines are JSON. Anything else is ignored. */
-        }
-      }
-    });
-    child.stderr.on("data", (chunk) => { err += chunk.toString(); });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error((err || "Restore failed").trim().slice(-500)));
-    });
-    child.stdin.end(request);
-  });
-  stopCloudAgent();
-  startCloudAgent();
-  return snapshot();
+ipcMain.handle("recovery-start", () => keyTool().phraseStart());
+ipcMain.handle("recovery-quiz", async () => {
+  const started = await keyTool().phraseStart();
+  return { questions: started.questions || [] };
+});
+ipcMain.handle("recovery-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
+ipcMain.handle("probe-yubikey", async () => {
+  const probe = await keyTool().probe();
+  return { ok: false, message: probe.message, simulated: probe.simulated };
+});
+ipcMain.handle("restore-cloud", async () => {
+  throw new Error("Cloud restore runs on this computer with the bundled key tool. Sign in, then unlock with a recovery phrase or security key. This debug build does not start a host scripting language.");
 });
 ipcMain.handle("recovery-enroll", async (_event, label) => {
-  const dir = path.join(runtime.dataDir, "keys");
   try {
-    return await zkCommand(["enroll-yubikey", "--dir", dir, "--label", label || "YubiKey"]);
+    if (process.env.MYSECUREERP_SOFT_FIDO === "1") return await keyTool().enrollSoftFido(label || "Software security key");
+    const probe = await keyTool().probe();
+    return { ok: false, message: probe.message };
   } catch (err) {
-    return { ok: false, message: err.message || "No YubiKey responded" };
+    return { ok: false, message: err.message || "No security key responded" };
   }
 });
 ipcMain.handle("open-logs", () => {
@@ -968,7 +931,8 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   quitting = true;
   stopCloudAgent();
-  runtime.stop().finally(() => app.quit());
+  const seal = runtime.dataDir ? keyTool().seal(path.join(runtime.dataDir, "backups")).catch(() => {}) : Promise.resolve();
+  runtime.stop().then(() => seal).finally(() => app.quit());
 });
 
 app.on("window-all-closed", () => {

@@ -17,7 +17,8 @@ jobs:
         with:
           node-version: "22"
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y zstd curl
+        run: sudo apt-get update && sudo apt-get install -y zstd curl build-essential
+      - uses: dtolnay/rust-toolchain@1.83.0
       - name: Package the AppImage
         run: ./scripts/package.sh editions/logic-ethos-uk.json
       - name: Publish pre-release
@@ -43,7 +44,7 @@ jobs:
           printf '%s\n' \
             'Debug build. Linux x86_64 AppImage only. Windows, Mac, the .deb and the tar.zst are not in this pre-release.' \
             '' \
-            'The first window is a welcome. Continue downloads and verifies ERPNext. The detail log stays on the progress screen. The login is for your books, not for the computer.' \
+            'Protect your books comes before the books login. Password, security key, and a recovery phrase are chosen there. The key tool is a bundled program. The computer does not need Python.' \
             '' \
             'Real clicks on the previous wizard did nothing because an invisible full-window layer sat on top of the buttons.' \
             > release-notes.md

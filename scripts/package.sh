@@ -8,6 +8,11 @@ EDITION="${1:-$ROOT/editions/logic-ethos-uk.json}"
 if [[ "$EDITION" != /* ]]; then
   EDITION="$ROOT/$EDITION"
 fi
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "Rust is required to build the key tool." >&2
+  exit 1
+fi
+(cd "$ROOT/keys-rs" && cargo build --release)
 cd "$ROOT/desktop"
 mkdir -p resources
 cp "$EDITION" resources/edition.json

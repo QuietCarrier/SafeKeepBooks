@@ -47,6 +47,28 @@
       </div>
       <pre id="setup-log" class="setup-log" tabindex="0"></pre>
     </section>
+    <section id="setup-protect" class="card wide" hidden>
+      <p class="eyebrow">Protect your books</p>
+      <h1>How should this computer unlock?</h1>
+      <p class="lede">This is separate from the login you will use inside the books. Pick at least one way to unwrap the encryption key. You can add more later.</p>
+      <div id="security-cards" class="choices"></div>
+      <div id="protect-password" hidden>
+        <label>Encryption passphrase <input id="protect-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+        <label>Confirm passphrase <input id="protect-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        <p id="protect-strength" class="fine">Use at least 8 characters. This is not your computer's password.</p>
+      </div>
+      <div id="protect-phrase" hidden>
+        <p class="lede">Write these 24 words down. They are the recovery seed. MySecureERP cannot reset them.</p>
+        <ol id="protect-words" class="phrase"></ol>
+        <div id="protect-quiz"></div>
+      </div>
+      <p id="protect-note" class="fine"></p>
+      <p id="setup-protect-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="protect-next" type="button">Continue</button>
+        <button id="protect-settings" type="button" class="ghost">Security settings</button>
+      </div>
+    </section>
     <form id="setup-login" class="card wide" hidden>
       <p class="eyebrow">MySecureERP</p>
       <h1>Create your MySecureERP login</h1>
@@ -59,6 +81,7 @@
       <p id="setup-login-error" class="form-error" hidden></p>
       <div class="row">
         <button id="setup-login-submit" type="submit">Create login</button>
+        <button id="login-security" type="button" class="ghost">Security settings</button>
       </div>
     </form>
     <form id="setup-recovery" class="card wide" hidden>
@@ -175,6 +198,29 @@
     </section>
     <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
   </main>
+  <div id="security-dialog" class="recovery-dialog" hidden>
+    <div class="card wide" role="dialog" aria-labelledby="security-title">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">Security</p>
+          <h1 id="security-title">Keys that open your books</h1>
+        </div>
+        <button id="security-close" type="button" class="ghost">Close</button>
+      </div>
+      <p class="lede">Each row is one way to unwrap the same encryption key. Add a second security key so a lost one is not the end of the books.</p>
+      <ul id="security-slot-list" class="wizard-list"></ul>
+      <p id="security-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="security-add-pass" type="button">Add a password</button>
+        <button id="security-add-key" type="button">Add a security key</button>
+        <button id="security-add-phrase" type="button" class="ghost">Create a recovery phrase</button>
+      </div>
+      <div id="security-extra" hidden>
+        <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" /></label>
+        <button id="security-pass-save" type="button">Save password</button>
+      </div>
+    </div>
+  </div>
   <div id="backup-dialog" class="recovery-dialog" hidden>
     <div id="backup-dialog-panel" class="card wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title" tabindex="-1">
       <div class="dialog-head">
