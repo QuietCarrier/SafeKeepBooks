@@ -150,6 +150,29 @@ wait_for_mariadb() {
 }
 
 init_and_start_datastores() {
+  if [[ "${LOGICETHOS_EXTERNAL_DATASTORES:-}" == "1" ]]; then
+    log "using the official MariaDB and Valkey images started beside this root"
+    if ! wait_for_mariadb; then
+      log "MariaDB did not accept connections"
+      py write-state --phase error --message "MariaDB did not start. See logs/mariadb.log in the data folder."
+      return 1
+    fi
+    python3 - "$REDIS_PORT" <<'PY'
+import socket, sys, time
+port = int(sys.argv[1])
+for _ in range(60):
+    try:
+        sock = socket.create_connection(("127.0.0.1", port), 1)
+    except OSError:
+        time.sleep(0.5)
+        continue
+    sock.close()
+    raise SystemExit(0)
+raise SystemExit("Valkey did not open its port")
+PY
+    log "MariaDB and Valkey are up"
+    return 0
+  fi
   MARIADBD="$(pick_bin mariadbd mysqld)"
   MARIADB_INSTALL="$(pick_bin mariadb-install-db mysql_install_db)"
   REDIS_BIN="$(pick_bin valkey-server redis-server)"

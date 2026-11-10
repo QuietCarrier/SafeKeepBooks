@@ -6,15 +6,17 @@ ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks
 
 ## Decision
 
-Ship one Linux appliance rootfs, and a thin native shell that starts it.
+Ship the small SafeKeepBooks shell. It installs ERPNext from Frappe's official sources the first time it runs. The download is about 150 MB and does not contain ERPNext, MariaDB or Valkey.
 
 | Platform | How the rootfs runs | What the customer does |
 | --- | --- | --- |
-| Linux | [bubblewrap](https://github.com/containers/bubblewrap) user namespace. No daemon, no root. | Install the app. It starts. |
-| Windows | `wsl --import` of the same rootfs (WSL2). | Approve one administrator prompt so Windows can enable WSL. Reboot if Windows asks. |
-| macOS | Lima with Apple's Virtualization.framework (`vmType: vz`). | Install the app on macOS 13 or newer. No administrator password for the VM. |
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap) user namespace. No daemon, no root. | Install the app. The wizard downloads the official images. |
+| Windows | `wsl --import` of the assembled rootfs (WSL2). | Approve one administrator prompt so Windows can enable WSL. Reboot if Windows asks. Untested preview. |
+| macOS | Lima with Apple's Virtualization.framework (`vmType: vz`). | Install the app on macOS 13 or newer. No administrator password for the VM. Untested preview. |
 
-The shell is Electron. ERPNext's desk is built and tested for Chromium. Electron embeds one Chromium on Windows, macOS and Linux, so a screen that works here works on the other two. Tauri would render the same HTML in WebView2, WKWebView and WebKitGTK, which is where Frappe UI bugs show up (printing, websockets, layout). The extra 150 MB of Chromium is small next to the ERP runtime.
+The shell is Electron. ERPNext's desk is built and tested for Chromium. Electron embeds one Chromium on Windows, macOS and Linux, so a screen that works here works on the other two. Tauri would render the same HTML in WebView2, WKWebView and WebKitGTK, which is where Frappe UI bugs show up (printing, websockets, layout).
+
+The wizard pulls OCI images with the registry v2 API (`desktop/src/oci`). It understands manifest lists, selects `linux/amd64` or `linux/arm64`, checks every blob's sha256 against the manifest, applies layer whiteouts, and resumes a partial download. Docker is not installed on the customer's machine. The unpacked ERPNext tree is the root the existing launchers start. MariaDB and Valkey stay in their own unpacked trees and are started beside it. SafeKeepBooks then copies only its glue into `/opt/logicethos`: the entrypoint, the MariaDB crash-safety settings, and the backup and sync agent. The upstream trees are not otherwise modified, so the customer can compare them with the digests on screen.
 
 ## What was rejected
 
@@ -74,7 +76,7 @@ Windows keeps that tree on the ext4 volume inside the WSL distro named `SafeKeep
 
 macOS keeps it on the Lima disk for the same reason. The Lima VM is named `SafeKeepBooks`. The Lima template mounts `~/Library/Application Support/SafeKeepBooks/backups` so a finished backup can be copied to the host.
 
-An application upgrade replaces the rootfs (or the WSL/Lima image of it) and never the data directory. On the next start the supervisor compares `/opt/logicethos/VERSION` with `release-marker`. If ERPNext, Frappe or the edition id changed, it runs `bench backup --with-files` and then `bench --site <site> migrate`. A failed migrate leaves the marker unchanged, leaves the backup in `sites/<site>/private/backups/`, and does not start the web server. Restore with:
+An application upgrade of the shell does not touch the data directory. An ERPNext upgrade is the Update ERPNext command above: backup, then the new pinned digest, then migrate, then roll back the tree if migrate fails. On the next start the supervisor also compares `/opt/logicethos/VERSION` with `release-marker`. If ERPNext, Frappe or the edition id changed, it runs `bench backup --with-files` and then `bench --site <site> migrate`. A failed migrate leaves the marker unchanged, leaves the backup in `sites/<site>/private/backups/`, and does not start the web server. Restore with:
 
 ```bash
 bench --site frontend restore /data/sites/frontend/private/backups/<stamp>-frontend-database.sql.gz \
@@ -132,9 +134,33 @@ The status bar calls a `BackupProvider`:
 
 Valkey (BSD-3-Clause) speaks the Redis protocol Frappe expects. Debian's Redis 8 package is the relicensed upstream, which does not combine cleanly with a GPL distribution, so the image installs `valkey-server`. There is no `maxmemory` eviction policy: this instance holds the job queue as well as the cache. The system of record is MariaDB.
 
+## Channel manifest
+
+`channel/stable.json` is the signed list of ERPNext, Frappe, MariaDB and Valkey versions the wizard may install. Frappe is not a separate image: its version is the one inside the official ERPNext image. Each component records the registry, the upstream source URL, the licence, the index digest, and the `linux/amd64` and `linux/arm64` image digests with their compressed sizes. `channel/stable.sig` is an Ed25519 signature over the exact file bytes. `channel/public.pem` is the public key shipped in the app. A manifest that does not verify is refused.
+
+By default the wizard installs only those digests. The advanced option "latest upstream stable" resolves the same tag at the registry, shows a warning, and still checks each blob against the manifest it just fetched.
+
+To publish a new pin after an ERPNext release:
+
+1. Run the new image through the wizard on a test machine: pull, verify, create a site, log in, and migrate a copy of a company.
+2. Record the index digest and both platform digests with `node desktop/src/oci/cli.js digest --image frappe/erpnext --reference vX.Y.Z` (and the same for `mariadb` and `valkey/valkey`).
+3. Edit `channel/stable.json`. Read the Frappe version from `frappe/__init__.py` inside the verified image and write it on the Frappe row.
+4. Sign it with the publisher's private key, which is not in this repository: `node scripts/sign-channel.js /path/to/channel-private.pem`.
+5. Commit the manifest, the signature and, only if the key was rotated, `channel/public.pem`. Tag a SafeKeepBooks release.
+
+## Update ERPNext
+
+File → Update ERPNext compares the installed image digest with the pinned digest. If they differ it backs up first, pulls the new pinned digest into a staging directory, swaps it into place, reapplies the glue, and runs `bench migrate`. If migrate fails, the previous tree is put back and the backup is kept. The same state machine is `desktop/src/setup/update.js`.
+
+## Add apps
+
+Add apps is not built. The design is in `desktop/src/setup/add-apps.js`: an app such as HRMS would be added from its official image or Git repository, pinned in the channel manifest the same way ERPNext is, after a backup. A failed install restores the previous app list. The menu item explains that and does not change the site.
+
 ## First run
 
-The window opens immediately. The supervisor starts MariaDB and Valkey, then writes `state.json` with phase `needs-setup` if `sites/<name>/site_config.json` is missing. The shell shows a form for the administrator's name, email and password. Submitting writes `setup-request.json` (mode 600) and runs `bench new-site` with `--install-app erpnext`. The password is passed to bench as an argument because that is the interface bench offers; it is not written to the log. The request file is deleted as soon as it has been read.
+The wizard walks through Welcome, what will be installed, the data folder, the download with per-layer progress and the registry path, verification (each digest and the word "verified"), installing the glue, creating the site and administrator, then the 24-word recovery phrase or a YubiKey and optional cloud backup.
+
+After that, the supervisor starts MariaDB and Valkey from their official images and ERPNext from its image. It writes `state.json` with phase `needs-setup` if `sites/<name>/site_config.json` is missing. Submitting the administrator form writes `setup-request.json` (mode 600) and runs `bench new-site` with `--install-app erpnext`. The password is passed to bench as an argument because that is the interface bench offers; it is not written to the log. The request file is deleted as soon as it has been read.
 
 After the site exists, the administrator's email and name are set, System Settings are pointed at the United Kingdom and `Europe/London`, and `developer_mode` is left off. ERPNext's own setup wizard still runs in the desk, because that is what creates the company and the UK chart of accounts. The form tells the user to pick United Kingdom there.
 

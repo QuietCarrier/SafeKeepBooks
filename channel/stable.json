@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "channel": "stable",
+  "product": "SafeKeepBooks",
+  "published": "2026-11-10T17:20:00Z",
+  "notes": "SafeKeepBooks installs only these digests unless the customer chooses the advanced latest-upstream option. Frappe is not a second download: it is the framework inside the official ERPNext image.",
+  "components": [
+    {
+      "id": "erpnext",
+      "name": "ERPNext",
+      "version": "v16.54.0",
+      "image": "frappe/erpnext",
+      "reference": "v16.54.0",
+      "registry": "https://registry-1.docker.io",
+      "repository": "frappe/erpnext",
+      "source": "https://github.com/frappe/erpnext",
+      "registryPage": "https://hub.docker.com/r/frappe/erpnext/tags?name=v16.54.0",
+      "licence": "GPL-3.0-only",
+      "licenceUrl": "https://github.com/frappe/erpnext/blob/develop/license.txt",
+      "digest": "sha256:32145acc7f699dc598ca141018a95ebf8e56f516d4a0e76beb7287ae68b303b8",
+      "pull": true,
+      "platforms": {
+        "linux/amd64": {
+          "digest": "sha256:8018d730e2e4082cbd7289e19aaf0b413432e7cb7d2373e505b33586211ae8a0",
+          "size": 1017900563
+        },
+        "linux/arm64": {
+          "digest": "sha256:720aac30490a289a333337bfe3d00362aa174aeaa82a5d283c63cf4c4f2a8f61",
+          "size": 988671203
+        }
+      }
+    },
+    {
+      "id": "frappe",
+      "name": "Frappe",
+      "version": "16.55.2",
+      "image": "frappe/erpnext",
+      "reference": "v16.54.0",
+      "registry": "https://registry-1.docker.io",
+      "repository": "frappe/erpnext",
+      "source": "https://github.com/frappe/frappe",
+      "registryPage": "https://hub.docker.com/r/frappe/erpnext/tags?name=v16.54.0",
+      "licence": "GPL-3.0-only",
+      "licenceUrl": "https://github.com/frappe/frappe/blob/develop/license.txt",
+      "digest": "sha256:32145acc7f699dc598ca141018a95ebf8e56f516d4a0e76beb7287ae68b303b8",
+      "pull": false,
+      "sameAs": "erpnext",
+      "platforms": {
+        "linux/amd64": {
+          "digest": "sha256:8018d730e2e4082cbd7289e19aaf0b413432e7cb7d2373e505b33586211ae8a0",
+          "size": 0
+        },
+        "linux/arm64": {
+          "digest": "sha256:720aac30490a289a333337bfe3d00362aa174aeaa82a5d283c63cf4c4f2a8f61",
+          "size": 0
+        }
+      },
+      "notes": "This is the Frappe version inside the official ERPNext v16.54.0 image, read from frappe/__init__.py after the image digest was verified."
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "version": "11.4",
+      "image": "mariadb",
+      "reference": "11.4",
+      "registry": "https://registry-1.docker.io",
+      "repository": "library/mariadb",
+      "source": "https://github.com/MariaDB/server",
+      "registryPage": "https://hub.docker.com/_/mariadb",
+      "licence": "GPL-2.0-only",
+      "licenceUrl": "https://mariadb.com/kb/en/mariadb-license/",
+      "digest": "sha256:d1891ede5a559f1086f55053bb8cc1569b0298338c4d72d71725a7f74f6ba620",
+      "pull": true,
+      "platforms": {
+        "linux/amd64": {
+          "digest": "sha256:d9fc02976678d4236145299c40dc267051681b33489c994f0ec4a097ce4a9521",
+          "size": 103221232
+        },
+        "linux/arm64": {
+          "digest": "sha256:9640785a96ddd0aa19b50f89f693eebb065e2c7b494d8ae16e5b776a3680e7fb",
+          "size": 101401601
+        }
+      }
+    },
+    {
+      "id": "valkey",
+      "name": "Valkey",
+      "version": "8.1",
+      "image": "valkey/valkey",
+      "reference": "8.1",
+      "registry": "https://registry-1.docker.io",
+      "repository": "valkey/valkey",
+      "source": "https://github.com/valkey-io/valkey",
+      "registryPage": "https://hub.docker.com/r/valkey/valkey",
+      "licence": "BSD-3-Clause",
+      "licenceUrl": "https://github.com/valkey-io/valkey/blob/unstable/COPYING",
+      "digest": "sha256:8f836008e0986c36adf50da714c7060cf689dbb335f61fe077939d90fa650809",
+      "pull": true,
+      "platforms": {
+        "linux/amd64": {
+          "digest": "sha256:757b7e559b14512bcc252949b13b717385d9381ed42e6b325982d03f4a5c8e8e",
+          "size": 44129056
+        },
+        "linux/arm64": {
+          "digest": "sha256:464d7e8ae849ddcec73f4448fc77f672f7101744b90e98586c0581f1764a043e",
+          "size": 44507531
+        }
+      }
+    }
+  ]
+}

@@ -13,8 +13,9 @@ function firstExisting(candidates) {
 
 function createRuntime({ edition, resourcesPath, devRoot }) {
   const siteName = (edition.site && edition.site.name) || "frontend";
-  const dataDir = process.env.LOGICETHOS_DATA_DIR || defaultDataDir();
+  const dataDir = process.env.LOGICETHOS_DATA_DIR || rememberedDataDir() || defaultDataDir();
   const rootfs = process.env.LOGICETHOS_ROOTFS || firstExisting([
+    path.join(dataDir, "runtime", "erpnext"),
     path.join(resourcesPath, "rootfs"),
     path.join(devRoot, "build", "rootfs"),
   ]);
@@ -55,6 +56,17 @@ function createRuntime({ edition, resourcesPath, devRoot }) {
   });
 }
 
+function rememberedDataDir() {
+  try {
+    const file = path.join(os.homedir(), ".config", "safekeepbooks", "install.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (saved && saved.dataDir) return saved.dataDir;
+  } catch (err) {
+    return "";
+  }
+  return "";
+}
+
 function defaultDataDir() {
   if (process.env.XDG_DATA_HOME && process.platform === "linux") {
     return path.join(process.env.XDG_DATA_HOME, "safekeepbooks");
@@ -64,4 +76,4 @@ function defaultDataDir() {
   return path.join(process.env.APPDATA || os.homedir(), "SafeKeepBooks");
 }
 
-module.exports = { createRuntime, defaultDataDir };
+module.exports = { createRuntime, defaultDataDir, rememberedDataDir };

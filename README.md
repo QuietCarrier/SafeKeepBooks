@@ -2,7 +2,7 @@
 
 SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.
 
-A customer downloads one installer. The app opens a window, asks who the administrator is, and shows the books. It does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis. MariaDB, Valkey (Redis-compatible), Python, Node and the site are inside a Linux rootfs that the app starts itself.
+A customer downloads the small SafeKeepBooks app. It does not contain ERPNext. On first launch a setup wizard installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. The customer can see each source URL, licence and download size, and the app checks every file's sha256 before it unpacks it. The app does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis.
 
 A thin status line sits at the top of the window: last backup, cloud sync (Synced, Syncing, Offline, or Not set up), and whether a recovery key is confirmed. A coloured dot is green when the backup is recent, amber when it is overdue or the cloud is offline, and red when a backup has never succeeded or the last one failed. Click the line to open Backup. That dialog holds Back up now, Sync to cloud now, the backup folder, Restore from cloud, recent backups, and the recovery phrase or YubiKey. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
 
@@ -24,18 +24,17 @@ Company data is stored in `~/.local/share/safekeepbooks` (or `$XDG_DATA_HOME/saf
 
 The first window asks for the administrator. The desk then asks for the company and chart of accounts; choose **United Kingdom**. Creating the site takes a few minutes and only happens once.
 
-## Build and install on Ubuntu
+## Install on Ubuntu
 
-Docker is required to **build**. It is not required to install or run SafeKeepBooks.
+Download the `.deb` or the `.AppImage` from the GitHub Release. The `.deb` depends on `bubblewrap`. The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/safekeepbooks` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
+
+Developers can package that same small app with:
 
 ```bash
-./scripts/build.sh --edition editions/logic-ethos-uk.json
-./scripts/package.sh
-tar -I zstd -xf dist/SafeKeepBooks-linux-x64-installer.tar.zst -C dist
-dist/safekeepbooks-linux-installer/install-linux.sh
+./scripts/package.sh editions/logic-ethos-uk.json
 ```
 
-`./scripts/package.sh` also writes `safekeepbooks.deb` and `safekeepbooks.AppImage` under `dist/`. The `.deb` is the shell and depends on `bubblewrap`. The tar is the full install because it also carries the runtime. `install-linux.sh` adds a menu entry for the current user and does not need root. Start it from the menu, or run `~/.local/bin/safekeepbooks`.
+`safekeepbooks.deb` and `safekeepbooks.AppImage` are written under `dist/`.
 
 ## Build the runtime
 
@@ -84,7 +83,9 @@ From a machine with the rootfs already built:
 | Windows | NSIS `.exe` and `.msi` (when `package.sh` is run on Windows, or by CI) | One administrator prompt the first time, so WSL2 can be enabled. A reboot if Windows asks. The app imports the rootfs with `wsl --import`. |
 | macOS | `.dmg` (when run on macOS, or by CI) | macOS 13 or newer. Lima starts the rootfs with Apple's Virtualization framework. No Docker Desktop. |
 
-CI is `.github/workflows/build.yml`: one Ubuntu job builds the rootfs, then a matrix packages Windows, macOS and Linux. Run it with **Build desktop** (`workflow_dispatch`) or by pushing a `v*` tag. `.github/workflows/test.yml` runs the unit tests on every push.
+CI is `.github/workflows/build.yml`. It packages the small app for Linux (AppImage and `.deb`), Windows (NSIS) and macOS (dmg) on **Build desktop** (`workflow_dispatch`) or a `v*` tag. A tag also publishes a GitHub Release. Windows and Mac jobs are untested previews and do not block the Linux release. `.github/workflows/test.yml` runs the unit tests on every push.
+
+The tested set of images is `channel/stable.json`, signed with `channel/stable.sig`. The wizard installs those digests unless the customer turns on the advanced "latest upstream stable" option, which shows a warning. Publishing a new pin is described in `ARCHITECTURE.md`.
 
 Unsigned Windows and macOS builds will be warned about by SmartScreen and Gatekeeper. Shipping to customers needs an Authenticode certificate and an Apple Developer ID. electron-builder reads the usual `CSC_LINK` / `WIN_CSC_LINK` environment when those certificates are present; this repo does not contain any.
 

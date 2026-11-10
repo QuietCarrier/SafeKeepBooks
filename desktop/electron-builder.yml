@@ -12,12 +12,28 @@ files:
 extraResources:
   - from: ../runtime/launch-linux.sh
     to: launch-linux.sh
+  - from: ../runtime/framework-supervise.sh
+    to: framework-supervise.sh
+  - from: ../runtime/upstream-exec.sh
+    to: upstream-exec.sh
+  - from: ../runtime/entrypoint.sh
+    to: entrypoint.sh
+  - from: ../runtime/appliance.py
+    to: appliance.py
+  - from: ../runtime/render_config.py
+    to: render_config.py
   - from: ../runtime/launch-windows.ps1
     to: launch-windows.ps1
   - from: ../runtime/launch-macos.sh
     to: launch-macos.sh
   - from: ../runtime/lima.yaml.template
     to: lima.yaml.template
+  - from: ../channel/stable.json
+    to: stable.json
+  - from: ../channel/stable.sig
+    to: stable.sig
+  - from: ../channel/public.pem
+    to: public.pem
   - from: resources/edition.json
     to: edition.json
 asar: true
@@ -38,7 +54,6 @@ deb:
 win:
   target:
     - nsis
-    - msi
   artifactName: SafeKeepBooks-${version}-windows-${arch}.${ext}
   signAndEditExecutable: false
 mac:

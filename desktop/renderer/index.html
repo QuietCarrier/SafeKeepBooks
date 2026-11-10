@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'" />
   <title>SafeKeepBooks</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="wizard.js"></script>
 </head>
 <body>
   <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
@@ -16,6 +17,7 @@
     <span id="status-lock" class="status-item status-lock">No key</span>
   </button>
   <main id="content">
+    <section id="wizard" class="card wide" hidden></section>
     <section id="stage">
       <div id="progress" class="card" hidden>
         <p class="eyebrow" id="progress-kicker">SafeKeepBooks</p>

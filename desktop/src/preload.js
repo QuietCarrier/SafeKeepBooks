@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld("logicethos", {
   chooseBackupFolder: () => ipcRenderer.invoke("choose-backup-folder"),
   openBackupFolder: () => ipcRenderer.invoke("open-backup-folder"),
   submitSetup: (form) => ipcRenderer.invoke("setup", form),
+  wizardStage: (next, dataDir) => ipcRenderer.invoke("wizard-stage", next, dataDir),
+  wizardMode: (mode) => ipcRenderer.invoke("wizard-mode", mode),
   retry: () => ipcRenderer.invoke("retry"),
   openLogs: () => ipcRenderer.invoke("open-logs"),
   recoveryStart: () => ipcRenderer.invoke("recovery-start"),

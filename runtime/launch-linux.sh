@@ -91,6 +91,12 @@ enter() {
     -- /usr/bin/tini -- /opt/logicethos/entrypoint.sh "$@"
 }
 
+IMAGE_DIR="$(dirname "$ROOTFS")"
+if [[ -d "$IMAGE_DIR/mariadb" && -d "$IMAGE_DIR/valkey" && -f "$ROOTFS/opt/logicethos/framework.json" ]]; then
+  export ROOTFS DATA CMD BWRAP IMAGE_DIR
+  exec "$HERE/framework-supervise.sh" "$@"
+fi
+
 case "$CMD" in
   daemon)
     enter daemon

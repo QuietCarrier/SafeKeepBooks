@@ -47,7 +47,7 @@ case "$(uname -s)" in
     npx electron-builder --mac dmg --config electron-builder.yml
     ;;
   MINGW*|MSYS*|CYGWIN*)
-    npx electron-builder --win nsis msi --config electron-builder.yml
+    npx electron-builder --win nsis --config electron-builder.yml
     ;;
   *)
     echo "Unsupported OS $(uname -s)" >&2

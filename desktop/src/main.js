@@ -7,6 +7,8 @@ const path = require("path");
 const { createBackupProvider } = require("./backup/provider");
 const { backendLabel, formatAbsolute, formatRelative } = require("./backup/health");
 const { createRuntime } = require("./runtime");
+const { createWizardSession, updateInstalledErpnext } = require("./wizard/session");
+const { addApp } = require("./setup/add-apps");
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
 
@@ -30,6 +32,34 @@ if (softwareRendering) {
   app.disableHardwareAcceleration();
 }
 
+function firstExistingFile(candidates) {
+  return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || candidates[0];
+}
+
+function firstChannelDir() {
+  const file = firstExistingFile([
+    path.join(process.resourcesPath || "", "stable.json"),
+    path.join(DEV_ROOT, "channel", "stable.json"),
+  ]);
+  return path.dirname(file);
+}
+
+function firstGlueDir() {
+  const file = firstExistingFile([
+    path.join(process.resourcesPath || "", "entrypoint.sh"),
+    path.join(DEV_ROOT, "runtime", "entrypoint.sh"),
+  ]);
+  return path.dirname(file);
+}
+
+function firstEditionFile() {
+  return firstExistingFile([
+    process.env.LOGICETHOS_EDITION,
+    path.join(process.resourcesPath || "", "edition.json"),
+    path.join(DEV_ROOT, "editions", "logic-ethos-uk.json"),
+  ].filter(Boolean));
+}
+
 function loadEdition() {
   const candidates = [
     process.env.LOGICETHOS_EDITION,
@@ -50,11 +80,20 @@ function loadRuntimeVersion(rootfs) {
 }
 
 const edition = loadEdition();
+const wizard = createWizardSession({
+  channelDir: firstChannelDir(),
+  glueDir: firstGlueDir(),
+  editionFile: firstEditionFile(),
+  editionId: edition.id,
+});
+wizard.session.dataDir = process.env.LOGICETHOS_DATA_DIR || "";
 const runtime = createRuntime({
   edition,
   resourcesPath: process.resourcesPath || "",
   devRoot: DEV_ROOT,
 });
+if (runtime.available()) wizard.session.stage = "done";
+if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
 let mainWindow = null;
 let quitting = false;
 let backupInFlight = null;
@@ -158,9 +197,10 @@ async function snapshot() {
   const cloudStatus = await cloud.getStatus();
   let phase = state.phase || "starting";
   let message = state.message || "";
-  if (!runtime.available()) {
-    phase = "error";
-    message = "The SafeKeepBooks runtime is not installed. Build it with scripts/build.sh, or reinstall SafeKeepBooks.";
+  const midWizard = ["download", "verify", "install", "admin", "recovery"].includes(wizard.session.stage);
+  if (!runtime.available() || (midWizard && !(await runtime.siteReady()))) {
+    phase = "wizard";
+    message = message || "SafeKeepBooks installs ERPNext from Frappe's official sources.";
   } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
     phase = "error";
     message = message || `The backend stopped (exit ${runtime.exitCode}).`;
@@ -182,6 +222,7 @@ async function snapshot() {
     restored: restoreMarker(),
     backupLocation: backupLocation(),
     backupHistory: backupHistory(),
+    wizard: phase === "wizard" ? wizard.view() : null,
   };
 }
 
@@ -303,6 +344,14 @@ function buildMenu() {
           click: () => { ipcMain.emit("menu-backup"); },
         },
         {
+          label: "Update ERPNext",
+          click: () => { ipcMain.emit("menu-update"); },
+        },
+        {
+          label: "Add an app",
+          click: () => { ipcMain.emit("menu-add-app"); },
+        },
+        {
           label: "Open data folder",
           click: () => shell.openPath(runtime.dataDir || ""),
         },
@@ -406,6 +455,51 @@ app.whenReady().then(() => {
 });
 
 ipcMain.handle("snapshot", () => snapshot());
+ipcMain.handle("wizard-mode", (_event, mode) => {
+  wizard.session.mode = mode === "latest" ? "latest" : "pinned";
+  return snapshot();
+});
+ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
+  if (dataDir) wizard.session.dataDir = dataDir;
+  if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
+  if (next === "download") {
+    await wizard.download(() => broadcast());
+    return snapshot();
+  }
+  if (next === "install") {
+    wizard.install();
+    runtime.dataDir = wizard.session.dataDir;
+    runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
+    wizard.session.stage = "admin";
+    if (!runtime.proc || runtime.exited()) runtime.start();
+    return snapshot();
+  }
+  wizard.session.stage = next || wizard.session.stage;
+  return snapshot();
+});
+ipcMain.on("menu-update", async () => {
+  try {
+    if (runtime.available()) await runtime.stop();
+    await updateInstalledErpnext({
+      dataDir: runtime.dataDir,
+      channelDir: firstChannelDir(),
+      glueDir: firstGlueDir(),
+      editionFile: firstEditionFile(),
+      editionId: edition.id,
+      backup: () => runtime.backup(),
+      migrate: () => runtime.exec("migrate-if-needed"),
+    });
+    runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
+    runtime.start();
+  } catch (err) {
+    dialog.showErrorBox("Update ERPNext", err.message || "The update did not finish");
+  }
+});
+ipcMain.on("menu-add-app", () => {
+  addApp().catch((err) => {
+    dialog.showErrorBox("Add an app", err.message || "Add apps is not available yet");
+  });
+});
 ipcMain.handle("backup", () => runBackup());
 ipcMain.handle("sync-now", async () => {
   const pairing = runtime.dataDir ? path.join(runtime.dataDir, "cloud-pairing.json") : "";

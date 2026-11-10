@@ -130,6 +130,21 @@ function apply(snap) {
     openRecovery();
   }
 
+  const wizard = document.getElementById("wizard");
+  if (snap.phase === "wizard" && window.safekeepbooksWizard) {
+    wizard.hidden = false;
+    window.safekeepbooksWizard.renderWizard(wizard, snap.wizard || { stage: "welcome" }, wizardHandlers);
+    show(welcome, false);
+    show(setup, false);
+    show(restoreCard, false);
+    show(restoredCard, false);
+    show(errorCard, false);
+    show(progress, false);
+    document.body.classList.remove("mode-running");
+    return;
+  }
+  wizard.hidden = true;
+
   const choosing = snap.phase === "needs-setup" || (snap.phase === "error" && !snap.siteReady);
   if (snap.restored && firstRun === "welcome") firstRun = "done";
   const showError = snap.phase === "error" && snap.siteReady;
@@ -515,12 +530,49 @@ document.getElementById("recovery-enroll").addEventListener("click", async () =>
   if (result && result.message) recoveryResult.textContent = result.message;
 });
 
+const wizardHandlers = {
+  stage(next, dataDir) {
+    window.logicethos.wizardStage(next, dataDir).then(apply).catch((err) => {
+      const root = document.getElementById("wizard");
+      const note = document.createElement("p");
+      note.className = "form-error";
+      note.textContent = err.message || "That step failed";
+      root.appendChild(note);
+    });
+  },
+  mode(value) {
+    window.logicethos.wizardMode(value).then(apply);
+  },
+  admin(form) {
+    window.logicethos.submitSetup({ ...form, confirm: form.password }).then(apply).catch((err) => {
+      const root = document.getElementById("wizard");
+      const note = document.createElement("p");
+      note.className = "form-error";
+      note.textContent = err.message || "Could not create the administrator";
+      root.appendChild(note);
+    });
+  },
+  recovery(kind) {
+    if (kind === "phrase") openRecovery();
+    else if (kind === "yubikey") window.logicethos.probeYubikey();
+    else if (kind === "cloud") {
+      firstRun = "restore";
+      document.body.classList.add("restore-overlay");
+    }
+  },
+};
+
 async function tick() {
   try {
+    if (!window.logicethos) return;
     apply(await window.logicethos.getSnapshot());
   } catch (err) {
     /* The main process is still starting. */
   }
 }
-tick();
-setInterval(tick, 1000);
+if (window.safekeepbooksWizard && window.safekeepbooksWizard.mountWizardShot()) {
+  /* A static screen for the setup-wizard screenshots. */
+} else {
+  tick();
+  setInterval(tick, 1000);
+}

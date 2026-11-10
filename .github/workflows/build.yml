@@ -2,83 +2,13 @@ name: Build desktop
 
 on:
   workflow_dispatch:
-    inputs:
-      edition:
-        description: Edition manifest
-        default: editions/logic-ethos-uk.json
-        required: false
-      erpnext_version:
-        description: ERPNext tag override, blank to resolve latest stable or the pin
-        default: ""
-        required: false
   push:
     tags:
       - "v*"
 
 jobs:
-  rootfs:
-    name: Linux runtime rootfs
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Free disk space
-        run: |
-          set -euo pipefail
-          df -h /
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/lib/android \
-            /opt/ghc \
-            /opt/hostedtoolcache \
-            /usr/local/share/powershell \
-            /usr/share/swift \
-            /usr/local/.ghcup \
-            /usr/share/miniconda \
-            /usr/local/graalvm
-          sudo apt-get clean
-          df -h /
-      - name: Install zstd
-        run: sudo apt-get update && sudo apt-get install -y zstd
-      - name: Build rootfs
-        env:
-          LOGICETHOS_DISCARD_IMAGE: "1"
-          LOGICETHOS_SKIP_ROOTFS: "1"
-        run: |
-          set -euo pipefail
-          args=(--edition "${{ github.event.inputs.edition || 'editions/logic-ethos-uk.json' }}")
-          if [ -n "${{ github.event.inputs.erpnext_version }}" ]; then
-            args+=(--erpnext-version "${{ github.event.inputs.erpnext_version }}")
-          fi
-          ./scripts/build.sh "${args[@]}"
-      - name: Keep the compressed runtime only
-        run: |
-          set -euo pipefail
-          test -s build/logicethos-runtime.tar.zst
-          test -s build/resolved.json
-          test -s build/VERSION
-          rm -f build/logicethos-runtime.tar
-          ls -lh build/logicethos-runtime.tar.zst build/resolved.json build/VERSION
-      - id: ver
-        run: echo "version=$(python3 -c 'import json; print(json.load(open("build/resolved.json"))["erpnext"])')" >> "$GITHUB_OUTPUT"
-      - name: Stage runtime artifact
-        run: |
-          mkdir -p artifact
-          cp build/logicethos-runtime.tar.zst build/resolved.json build/VERSION artifact/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: logicethos-runtime
-          path: artifact/
-          if-no-files-found: error
-          retention-days: 14
-
   package:
     name: Installer (${{ matrix.platform }})
-    needs: rootfs
     permissions:
       contents: read
       actions: write
@@ -101,16 +31,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: actions/download-artifact@v4
-        with:
-          name: logicethos-runtime
-          path: build
       - name: Install Linux packaging tools
         if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y zstd
-      - name: Package
+        run: sudo apt-get update && sudo apt-get install -y zstd
+      - name: Package the small app
         run: ./scripts/package.sh editions/logic-ethos-uk.json
       - name: Collect installers
         run: |
@@ -118,7 +42,7 @@ jobs:
           shopt -s nullglob
           mkdir -p release
           found=0
-          for f in dist/*.tar.zst dist/*.deb dist/*.AppImage dist/*.exe dist/*.msi dist/*.dmg; do
+          for f in dist/*.tar.zst dist/*.deb dist/*.AppImage dist/*.exe dist/*.dmg; do
             cp -a "$f" "release/$(basename "$f")"
             found=1
           done
@@ -127,7 +51,6 @@ jobs:
             ls -la dist >&2 || true
             exit 1
           fi
-          # GitHub Release assets must be under 2 GiB each.
           limit=$((2 * 1024 * 1024 * 1024))
           for f in release/*; do
             size=$(wc -c < "$f" | tr -d '[:space:]')
@@ -147,8 +70,7 @@ jobs:
   release:
     name: GitHub Release
     needs: package
-    # A cancelled matrix leg (macOS runners are often unavailable) must not
-    # skip the release. The asset step still requires the Linux installer.
+    # A cancelled Mac or Windows runner must not skip the Linux release.
     if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.package.result == 'success' || needs.package.result == 'failure' || needs.package.result == 'cancelled') }}
     runs-on: ubuntu-latest
     permissions:
@@ -169,7 +91,8 @@ jobs:
           mkdir -p release-assets
           limit=$((2 * 1024 * 1024 * 1024))
           found=0
-          for f in downloaded/*.tar.zst downloaded/*.deb downloaded/*.AppImage downloaded/*.exe downloaded/*.msi downloaded/*.dmg; do
+          linux=0
+          for f in downloaded/*.tar.zst downloaded/*.deb downloaded/*.AppImage downloaded/*.exe downloaded/*.dmg; do
             size=$(wc -c < "$f" | tr -d '[:space:]')
             if [[ "$size" -ge "$limit" ]]; then
               echo "Asset is not under GitHub's 2 GB limit: $f ($size bytes)" >&2
@@ -177,13 +100,15 @@ jobs:
             fi
             cp -a "$f" "release-assets/$(basename "$f")"
             found=1
+            case "$f" in
+              *.deb|*.AppImage) linux=1 ;;
+            esac
             echo "attach $size $(basename "$f")"
           done
-          if [[ "$found" -ne 1 ]]; then
-            echo "No installer artifacts to publish." >&2
+          if [[ "$found" -ne 1 || "$linux" -ne 1 ]]; then
+            echo "The Linux installer was not built, so there is no release." >&2
             exit 1
           fi
-          compgen -G "release-assets/*.tar.zst" > /dev/null
           ls -lh release-assets
       - name: Publish GitHub Release
         env:
@@ -193,19 +118,17 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
           cat > release-notes.md <<'EOF'
-          ## Install on Ubuntu
+          ## Install
 
-          1. Download `SafeKeepBooks-linux-x64-installer.tar.zst`.
-          2. Extract it: `tar -I zstd -xf SafeKeepBooks-linux-x64-installer.tar.zst`
-          3. Run `safekeepbooks-linux-installer/install-linux.sh`
+          Download the Linux `.deb` or `.AppImage`. The app is the window only. It does not contain ERPNext.
 
-          That installs a menu entry for the current user and does not need root. Company data stays in `~/.local/share/safekeepbooks`.
+          On first launch, SafeKeepBooks installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. It shows each source, licence and digest, and it checks every download before unpacking.
 
-          The `.deb` is the application shell and depends on `bubblewrap`. The `.tar.zst` is the full install because it also carries the runtime. `safekeepbooks.AppImage` is the shell on its own.
+          The `.deb` depends on `bubblewrap`. Company data stays in `~/.local/share/safekeepbooks`.
 
           ## Windows and macOS
 
-          Windows and Mac builds are untested previews. When those jobs succeed, their installers are attached here.
+          Windows and Mac builds are untested previews.
 
           ## Trademarks
 
