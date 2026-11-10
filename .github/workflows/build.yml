@@ -23,7 +23,7 @@ jobs:
           - os: macos-latest
             platform: mac
     # Debug tags (v*-debug*) build the Linux AppImage only, so a check is not a full release.
-    if: ${{ matrix.platform == 'linux' || !contains(github.ref_name, '-debug') }}
+    if: "${{ matrix.platform == 'linux' || !contains(github.ref_name, '-debug') }}"
     runs-on: ${{ matrix.os }}
     defaults:
       run:
