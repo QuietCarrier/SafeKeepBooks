@@ -23,6 +23,17 @@ test("an older site with no version-2 slot still needs protection", () => {
   assert.deepEqual(realSlots(dir), []);
 });
 
+test("an unfinished recovery phrase still needs the phrase step", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }, { type: "passphrase" }],
+  }));
+  fs.writeFileSync(path.join(dir, "keys", "pending-phrase"), "one two");
+  assert.equal(booksNeedProtection(dir), true);
+});
+
 test("a version-2 passphrase slot is already protected", () => {
   const dir = tempDir();
   fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });

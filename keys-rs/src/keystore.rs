@@ -135,7 +135,7 @@ impl Dir {
         Ok(dek)
     }
 
-    pub fn unlock_any(&self, pin: Option<&str>) -> Result<Vec<u8>, String> {
+    pub fn unlock_any(&self, pin: Option<&str>, password: Option<&str>) -> Result<Vec<u8>, String> {
         if let Ok(dek) = self.unlock_device() {
             return Ok(dek);
         }
@@ -148,7 +148,7 @@ impl Dir {
                 continue;
             }
             match crate::fido::hmac_for(&cred, &salt, pin) {
-                Ok(output) => match crypto::unwrap_key(&slot.wrap, &output) {
+                Ok(output) => match fido_unwrap(slot, &output, password) {
                     Ok(dek) => return Ok(dek),
                     Err(err) => last = err,
                 },
@@ -210,6 +210,10 @@ impl Dir {
 
     pub fn begin_phrase(&self) -> Result<Vec<String>, String> {
         self.ensure()?;
+        if self.phrase_path().exists() && self.quiz_path().exists() {
+            let phrase = fs::read_to_string(self.phrase_path()).map_err(|err| err.to_string())?;
+            return Ok(phrase.split_whitespace().map(|word| word.to_string()).collect());
+        }
         let phrase = crypto::generate_phrase();
         atomic_secret(&self.phrase_path(), phrase.as_bytes())?;
         let words: Vec<String> = phrase.split_whitespace().map(|w| w.to_string()).collect();
@@ -223,6 +227,15 @@ impl Dir {
         }).collect();
         atomic_secret(&self.quiz_path(), serde_json::to_string(&quiz).unwrap().as_bytes())?;
         Ok(words)
+    }
+
+    pub fn pending_phrase(&self) -> Result<Option<(Vec<String>, Vec<serde_json::Value>)>, String> {
+        if !self.phrase_path().exists() || !self.quiz_path().exists() {
+            return Ok(None);
+        }
+        let phrase = fs::read_to_string(self.phrase_path()).map_err(|err| err.to_string())?;
+        let words = phrase.split_whitespace().map(|word| word.to_string()).collect();
+        Ok(Some((words, self.quiz()?)))
     }
 
     pub fn quiz(&self) -> Result<Vec<serde_json::Value>, String> {
@@ -271,14 +284,15 @@ impl Dir {
         Ok(())
     }
 
-    pub fn enroll_soft_fido(&self, label: &str) -> Result<Slot, String> {
+    pub fn enroll_soft_fido(&self, label: &str, password: Option<&str>) -> Result<Slot, String> {
         self.ensure()?;
         let dek = self.ensure_dek()?;
         let credential = crypto::random_bytes(16);
         let secret = crypto::random_bytes(32);
         let salt = crypto::random_bytes(32);
         let mac = crypto::hmac_sha256(&secret, &salt);
-        let wrap = crypto::wrap_key(&dek, &mac)?;
+        let (kdf, kek) = kek_for_fido(&mac, password)?;
+        let wrap = crypto::wrap_key(&dek, &kek)?;
         let record = serde_json::json!({
             "credentialId": hex::encode(&credential),
             "secret": hex::encode(&secret),
@@ -293,9 +307,9 @@ impl Dir {
         let slot = Slot {
             id: new_id(),
             kind: "fido".into(),
-            name: if label.is_empty() { "Software security key".into() } else { label.into() },
+            name: fido_name(label, password.is_some(), true),
             created: now(),
-            kdf: None,
+            kdf,
             salt: Some(hex::encode(salt)),
             credential_id: Some(hex::encode(credential)),
             soft: Some(true),
@@ -322,16 +336,17 @@ impl Dir {
         value
     }
 
-    pub fn enroll_fido(&self, label: &str, pin: Option<&str>) -> Result<(), String> {
+    pub fn enroll_fido(&self, label: &str, pin: Option<&str>, password: Option<&str>) -> Result<(), String> {
         let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
         let dek = self.ensure_dek()?;
-        let wrap = crypto::wrap_key(&dek, &enrolled.output)?;
+        let (kdf, kek) = kek_for_fido(&enrolled.output, password)?;
+        let wrap = crypto::wrap_key(&dek, &kek)?;
         let slot = Slot {
             id: new_id(),
             kind: "fido".into(),
-            name: if label.is_empty() { "Security key".into() } else { label.into() },
+            name: fido_name(label, password.is_some(), false),
             created: now(),
-            kdf: None,
+            kdf,
             salt: Some(hex::encode(enrolled.salt)),
             credential_id: Some(hex::encode(enrolled.credential_id)),
             soft: Some(false),
@@ -352,6 +367,7 @@ impl Dir {
                 "name": slot.name,
                 "created": slot.created,
                 "soft": slot.soft.unwrap_or(false),
+                "needsPassword": slot.kind == "fido" && slot.kdf.is_some(),
             })
         }).collect())
     }
@@ -364,6 +380,9 @@ impl Dir {
         let Some(pos) = store.slots.iter().position(|slot| slot.id == id) else {
             return Err("That security method is not on this computer".into());
         };
+        if store.slots[pos].kind == "phrase" {
+            return Err("The recovery phrase can be replaced with a new one. It cannot be removed.".into());
+        }
         if store.slots[pos].kind == "device" && store.slots.iter().filter(|slot| slot.kind != "device").count() == 0 {
             return Err("Add a password, security key, or recovery phrase before removing this computer's unlock.".into());
         }
@@ -391,7 +410,7 @@ impl Dir {
     fn rewrapped(&self, mut slot: Slot, new_dek: &[u8]) -> Result<Slot, String> {
         let kek = match slot.kind.as_str() {
             "device" => self.device_key()?.to_vec(),
-            "fido" if slot.soft.unwrap_or(false) => self.soft_kek(&slot)?,
+            "fido" if slot.soft.unwrap_or(false) && slot.kdf.is_none() => self.soft_kek(&slot)?,
             other => return Err(other.to_string()),
         };
         slot.wrap = crypto::wrap_key(new_dek, &kek)?;
@@ -413,6 +432,42 @@ impl Dir {
         Ok(crypto::hmac_sha256(&secret, &salt))
     }
 
+}
+
+fn fido_name(label: &str, with_password: bool, soft: bool) -> String {
+    if with_password {
+        return "Security key and password".into();
+    }
+    if !label.is_empty() {
+        return label.into();
+    }
+    if soft { "Software security key".into() } else { "Security key".into() }
+}
+
+fn kek_for_fido(output: &[u8], password: Option<&str>) -> Result<(Option<Kdf>, Vec<u8>), String> {
+    let Some(password) = password else {
+        return Ok((None, output.to_vec()));
+    };
+    if password.len() < 8 {
+        return Err("Use at least 8 characters for the password that goes with this key. It is not your computer's password.".into());
+    }
+    let salt = crypto::random_bytes(16);
+    let argon = crypto::argon2id(password, &salt)?;
+    let kek = crypto::hmac_sha256(output, &argon);
+    Ok((Some(Kdf { salt: hex::encode(salt), m_kib: 65536, t: 3, p: 4 }), kek))
+}
+
+fn fido_unwrap(slot: &Slot, output: &[u8], password: Option<&str>) -> Result<Vec<u8>, String> {
+    let kek = match (&slot.kdf, password) {
+        (None, _) => output.to_vec(),
+        (Some(_), None) => return Err("This security key also needs its password.".into()),
+        (Some(kdf), Some(password)) => {
+            let salt = hex::decode(&kdf.salt).map_err(|err| err.to_string())?;
+            let argon = crypto::argon2id(password, &salt)?;
+            crypto::hmac_sha256(output, &argon)
+        }
+    };
+    crypto::unwrap_key(&slot.wrap, &kek)
 }
 
 fn new_id() -> String {
@@ -442,6 +497,39 @@ fn atomic_secret(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|err| err.to_string())?;
     let _ = fs::set_permissions(path, mode_600());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_password_is_required_with_the_key_and_the_phrase_cannot_be_removed() {
+        let root = std::env::temp_dir().join(format!("mysecureerp-slot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let keys = Dir::new(root.join("keys"));
+        keys.enroll_soft_fido("Key", Some("password12")).unwrap();
+        let store = keys.load().unwrap();
+        let slot = store.slots.iter().find(|slot| slot.kind == "fido").unwrap();
+        let mac = keys.soft_kek(slot).unwrap();
+        assert!(crypto::unwrap_key(&slot.wrap, &mac).is_err());
+        assert!(fido_unwrap(slot, &mac, None).is_err());
+        assert!(fido_unwrap(slot, &mac, Some("password12")).is_ok());
+        let words = keys.begin_phrase().unwrap();
+        assert_eq!(words.len(), 24);
+        assert_eq!(keys.begin_phrase().unwrap(), words);
+        let quiz = keys.quiz().unwrap();
+        let mut answers = serde_json::Map::new();
+        for item in quiz {
+            let index = item["index"].as_u64().unwrap() as usize;
+            answers.insert(index.to_string(), serde_json::Value::String(words[index].clone()));
+        }
+        keys.confirm_phrase(&answers).unwrap();
+        let id = keys.load().unwrap().slots.iter().find(|slot| slot.kind == "phrase").unwrap().id.clone();
+        let err = keys.remove_slot(&id, false).unwrap_err();
+        assert!(err.contains("cannot be removed"));
+        let _ = fs::remove_dir_all(&root);
+    }
 }
 
 fn shred(path: &Path) -> Result<(), String> {

@@ -169,13 +169,29 @@ Nothing in an upgrade deletes the data directory. A move is finished only after 
 
 **Revoke during any mode.** Follow the rotation steps above. A mode 3 guest must be given the new data key the same way it was given the old one (attestation, then release). Old hub objects are deleted only after the new generation is on the hub and the guest is open.
 
+## Unlock from a phone
+
+Not built. The owner wants an unlock that uses a smartphone and a QR code. Two different mechanisms get talked about as if they were the same thing. They are not.
+
+**(a) FIDO2 hybrid transport.** The phone is a passkey authenticator. The computer shows a QR code (CTAP 2.2 hybrid, formerly caBLE). The phone scans it, the two devices speak Bluetooth Low Energy, and the phone performs a WebAuthn assertion. Chrome, Edge and Safari already do this for passkeys. Electron can use it only where Chromium's WebAuthn stack can reach a platform authenticator or a hybrid authenticator:
+
+- Windows: Chromium uses the Windows WebAuthn API, which does hybrid QR with a phone. Electron's `navigator.credentials` can reach that on a current Electron.
+- Mac: Chromium uses the system passkey UI, including hybrid QR, on recent macOS. Electron can reach it the same way.
+- Linux: Chromium's hybrid support is behind the platform authenticator, and on Linux that stack is incomplete. `chrome://flags` and recent Chrome builds have had hybrid behind a flag or missing the Bluetooth side. Electron on Linux should not be treated as able to show a working phone QR until that Chromium build, on that distro, completes a hybrid assertion. A YubiKey over USB is the Linux path that exists today.
+
+Hybrid still has to produce a 32-byte hmac-secret (or an equivalent PRF output) to wrap our data key. A passkey assertion that only signs a challenge does not unlock the books. The `hmac-secret` extension over hybrid is not something we have seen shipping in the phone authenticators, and the PRF extension is a newer, separate option. Until a phone authenticator returns that secret, hybrid QR unlocks a website login and does not unwrap the data key.
+
+**(b) Our own companion app.** The phone runs a small app we ship. Pairing shows a QR code that contains an ephemeral X25519 public key and a pairing id, nothing that is itself a slot. The phone generates the slot secret, wraps it to that ephemeral key, and sends the ciphertext back. After pairing, the phone holds one key slot. An unlock is an approval on the phone: the computer shows a new QR (or the phone sees the request on the LAN), the phone unwraps its copy of the slot secret, and returns a wrap of the data key for this request only. The relay is either the local network, when both devices can see each other, or our server carrying ciphertext it cannot open. The server never holds the slot secret or the data key. This works the same on Linux, Windows and Mac because it does not depend on Chromium's WebAuthn stack. It does mean a second app, a pairing ceremony, and a phone that can be lost (the recovery phrase still exists for that).
+
+(a) is the standard passkey QR, and it is the one people expect, but it does not yet give us an encryption key on Linux and it may not give us hmac-secret from the phone at all. (b) is more software for us to write, and it is the one that actually unlocks the books from a phone. Neither is in this build.
+
 ## Setup screens
 
 Order, once this is built:
 
 1. Welcome, then download, verify and install. Unchanged.
 2. **Create your MySecureERP login.** Unchanged. Name, email, password, confirm, strength hint. Copy stays as it is: this is the ERPNext user, stored on this computer, not the computer's password.
-3. **Protect your books.** New. Creates the data key and at least the recovery phrase, and offers a passphrase, a YubiKey or other FIDO2 key, and a passkey. Explains that any one of these opens the books, and that losing every one of them means nobody can, including Logic Ethos. Per-person keys can be added later from the same screen. This screen does not ask for sudo.
+3. **Encryption**, then the recovery phrase. The heading is Encryption. The choices are Password, and Security Key & Optional Password. Adding a key asks whether that key also requires a password (No by default). The recovery phrase is the next screen, not a card, and it cannot be skipped or removed. It can be replaced. This screen does not ask for sudo.
 4. Done.
 
 On a later launch, if `device.key` is present and the encrypted volume (or the current plaintext tree, until mode 1 encryption ships) opens, the app does not ask again. If `device.key` is missing, it asks for any other slot, then the ERPNext login. Those two prompts are never the same form.

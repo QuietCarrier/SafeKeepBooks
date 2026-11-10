@@ -46,6 +46,12 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             keys.enroll_passphrase(&password)?;
             Ok(serde_json::to_string(&keys.public_slots()?).unwrap())
         }
+        "phrase-pending" => {
+            match keys.pending_phrase()? {
+                Some((words, quiz)) => Ok(serde_json::json!({"pending": true, "words": words, "questions": quiz}).to_string()),
+                None => Ok(serde_json::json!({"pending": false}).to_string()),
+            }
+        }
         "phrase-start" => {
             let words = keys.begin_phrase()?;
             let quiz = keys.quiz()?;
@@ -61,16 +67,19 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
         "enroll-fido" => {
             let body = read_stdin()?;
             let pin = body["pin"].as_str().filter(|pin| !pin.is_empty());
+            let password = body["password"].as_str().filter(|password| !password.is_empty());
             let label = rest.first().map(|s| s.as_str()).unwrap_or("Security key");
-            keys.enroll_fido(label, pin)?;
+            keys.enroll_fido(label, pin, password)?;
             Ok(serde_json::json!({"ok": true, "simulated": false, "slots": keys.public_slots()?}).to_string())
         }
         "enroll-soft-fido" => {
+            let body = read_stdin()?;
             let label = rest.first().map(|s| s.as_str()).unwrap_or("Software security key");
+            let password = body["password"].as_str().filter(|password| !password.is_empty());
             if env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() != Some("1") {
                 return Err("No security key is plugged in. A software key is only used when MYSECUREERP_SOFT_FIDO=1.".into());
             }
-            keys.enroll_soft_fido(label)?;
+            keys.enroll_soft_fido(label, password)?;
             Ok(serde_json::json!({"ok": true, "simulated": true, "slots": keys.public_slots()?}).to_string())
         }
         "remove-slot" => {
@@ -80,14 +89,16 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
         }
         "seal" => {
             let pin = env::var("MYSECUREERP_FIDO_PIN").ok().filter(|value| !value.is_empty());
-            let dek = keys.unlock_any(pin.as_deref())?;
+            let password = env::var("MYSECUREERP_SLOT_PASSWORD").ok().filter(|value| !value.is_empty());
+            let dek = keys.unlock_any(pin.as_deref(), password.as_deref())?;
             let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
             let count = seal_tree(&dek, &target)?;
             Ok(serde_json::json!({"sealed": count, "path": target}).to_string())
         }
         "open" => {
             let pin = env::var("MYSECUREERP_FIDO_PIN").ok().filter(|value| !value.is_empty());
-            let dek = keys.unlock_any(pin.as_deref())?;
+            let password = env::var("MYSECUREERP_SLOT_PASSWORD").ok().filter(|value| !value.is_empty());
+            let dek = keys.unlock_any(pin.as_deref(), password.as_deref())?;
             let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
             let count = open_tree(&dek, &target)?;
             Ok(serde_json::json!({"opened": count, "path": target}).to_string())

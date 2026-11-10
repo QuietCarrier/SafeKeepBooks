@@ -209,7 +209,9 @@ button.link:hover { background: transparent; color: var(--copper); }
   margin-top: 16px;
   font-size: 13px;
   font-weight: 650;
+  gap: 8px;
 }
+.setup-log-head .row { margin: 0; }
 .setup-log {
   max-height: 220px;
   overflow: auto;
@@ -224,6 +226,27 @@ button.link:hover { background: transparent; color: var(--copper); }
   color: #f4f0e6;
   border-radius: 8px;
   user-select: text;
+}
+body.log-expanded #setup-log-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  margin: 0;
+  padding: 16px;
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  background: #1c242b;
+  display: flex;
+  flex-direction: column;
+}
+body.log-expanded .setup-log-head { color: #f4f0e6; margin-top: 0; }
+body.log-expanded .setup-log-head .ghost { color: #f4f0e6; border-color: rgba(244, 240, 230, 0.45); }
+body.log-expanded #setup-log {
+  max-height: none;
+  flex: 1;
+  height: auto;
+  border-radius: 0;
 }
 body.setup-open #stage,
 body.setup-open #desk,
@@ -275,9 +298,20 @@ input, textarea {
   border: 1px solid rgba(28, 36, 43, 0.2);
   background: var(--paper);
 }
+input[type="checkbox"], input[type="radio"] {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin: 0 8px 0 0;
+  padding: 0;
+  accent-color: var(--copper-deep);
+}
 input:focus, textarea:focus { outline: 2px solid rgba(184, 97, 46, 0.45); border-color: var(--copper); }
 .choices { display: grid; gap: 10px; }
 .choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
   text-align: left;
   background: var(--paper);
   color: var(--ink);
@@ -285,8 +319,9 @@ input:focus, textarea:focus { outline: 2px solid rgba(184, 97, 46, 0.45); border
   border-radius: 12px;
   padding: 14px 16px;
 }
+.choice input[type="checkbox"], .choice input[type="radio"] { grid-row: 1 / span 2; align-self: start; margin-top: 3px; }
 .choice strong { display: block; font-size: 16px; margin-bottom: 4px; }
-.choice span { display: block; color: #5c6b74; font-weight: 450; line-height: 1.4; }
+.choice span { display: block; color: #5c6b74; font-weight: 450; line-height: 1.4; grid-column: 2; }
 .choice:hover { background: white; border-color: var(--copper); }
 .steps { list-style: none; margin: 0 0 16px; padding: 0; }
 .steps li {

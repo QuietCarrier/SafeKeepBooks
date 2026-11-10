@@ -546,15 +546,6 @@ app.whenReady().then(async () => {
   const stale = reapStale(runtime.dataDir);
   if (stale.length) wizard.note(`Stopped ${stale.length} leftover books process${stale.length === 1 ? "" : "es"} from an earlier run.`);
   fs.rmSync(path.join(runtime.dataDir, "keys", "dek.open"), { force: true });
-  if (realSlots(runtime.dataDir).length && !realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
-    for (const name of ["pending-phrase", "pending-quiz"]) {
-      const file = path.join(runtime.dataDir, "keys", name);
-      if (fs.existsSync(file)) {
-        fs.rmSync(file, { force: true });
-        wizard.note("Removed an unfinished recovery phrase left by an earlier version.");
-      }
-    }
-  }
   if (fs.existsSync(path.join(runtime.dataDir, "keys", "device.key"))) {
     const leftOpen = ["secrets", "sites", "mariadb", "backups"].filter((name) => hasPlaintext(path.join(runtime.dataDir, name)));
     if (leftOpen.length) {
@@ -566,7 +557,10 @@ app.whenReady().then(async () => {
     wizard.session.stage = "protect";
     wizard.session.screen = "protect";
     wizard.session.step = "setup";
-    wizard.note("This data folder already has books, and they are not encrypted yet. Choose how to protect them. The database stays stopped until that is done.");
+    const unfinished = fs.existsSync(path.join(runtime.dataDir, "keys", "pending-phrase"));
+    wizard.note(unfinished
+      ? "The recovery phrase was started and not confirmed. That step is required before the books open."
+      : "This data folder already has books, and they are not encrypted yet. Choose how to protect them. The database stays stopped until that is done.");
   } else if (wizard.session.stage !== "done") {
     wizard.session.screen = "welcome";
     wizard.session.step = "download";
@@ -791,6 +785,11 @@ ipcMain.handle("setup-phrase", async (_event, body) => {
 });
 
 ipcMain.handle("setup-protected", async () => {
+  if (!realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
+    wizard.session.screen = "protect";
+    wizard.session.error = "Write down the recovery phrase and confirm the three words. This step is required.";
+    return snapshot();
+  }
   for (const name of ["pending-phrase", "pending-quiz"]) {
     const file = path.join(runtime.dataDir, "keys", name);
     if (fs.existsSync(file) && !realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
@@ -967,10 +966,11 @@ ipcMain.handle("retry", async () => {
 ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
 ipcMain.handle("security-passphrase", (_event, password) => keyTool().enrollPassphrase(password));
+ipcMain.handle("security-phrase-pending", () => keyTool().phrasePending());
 ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
 ipcMain.handle("security-phrase-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
-ipcMain.handle("security-fido", (_event, body) => keyTool().enrollFido(body && body.label, body && body.pin));
-ipcMain.handle("security-soft-key", (_event, label) => keyTool().enrollSoftFido(label));
+ipcMain.handle("security-fido", (_event, body) => keyTool().enrollFido(body && body.label, body && body.pin, body && body.password));
+ipcMain.handle("security-soft-key", (_event, body) => keyTool().enrollSoftFido(body && body.label, body && body.password));
 ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));
 ipcMain.handle("security-seal", async (_event, folder) => {
   const target = folder || path.join(runtime.dataDir, "backups");

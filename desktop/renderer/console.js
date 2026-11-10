@@ -209,15 +209,47 @@ document.getElementById("setup-open").addEventListener("click", () => {
 });
 
 const CARDS = [
-  { id: "password", title: "Strong password", text: "You unlock the books by typing a passphrase. It is not the login inside the books, and it is not your computer's password. If you forget it and have no other method, the books cannot be opened." },
-  { id: "key", title: "Security key", text: "A FIDO2 key such as a YubiKey, SoloKey or Nitrokey. You plug it in and touch it. Nothing is typed. If you lose the only key and have no recovery phrase, the books are gone." },
-  { id: "keypass", title: "Security key and password", text: "Both the key and a passphrase are required. Losing one of them still leaves the other method, if you also keep a recovery phrase." },
-  { id: "passkey", title: "Passkey or device biometrics", text: "Coming soon. Linux cannot yet offer a passkey that also produces an encryption key. This choice does nothing until that exists.", soon: true },
-  { id: "phrase", title: "Recovery seed phrase", text: "24 words you write on paper. Optional, and strongly recommended. Without a recovery phrase or a second key, losing the method above means losing the books. MySecureERP cannot reset it." },
+  { id: "password", title: "Password", text: "You unlock the books by typing a passphrase. It is not the login inside the books, and it is not your computer's password." },
+  { id: "key", title: "Security Key & Optional Password", text: "A FIDO2 key such as a YubiKey, SoloKey or Nitrokey. You plug it in and touch it. You can also require a password with that key, so the key alone is not enough." },
 ];
 
 let protectReady = false;
 let phrasePayload = null;
+
+function fillPhrase(payload, listId, quizId) {
+  const list = document.getElementById(listId);
+  list.replaceChildren();
+  (payload.words || []).forEach((word) => {
+    const item = document.createElement("li");
+    item.textContent = word;
+    list.append(item);
+  });
+  const quiz = document.getElementById(quizId);
+  quiz.replaceChildren();
+  (payload.questions || []).forEach((item) => {
+    const label = document.createElement("label");
+    label.append(document.createTextNode(`Word ${item.position}`));
+    const input = document.createElement("input");
+    input.dataset.index = String(item.index);
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    label.append(input);
+    quiz.append(label);
+  });
+}
+
+function showProtectPhrase(payload) {
+  phrasePayload = payload;
+  document.getElementById("protect-title").textContent = "Recovery seed phrase";
+  document.getElementById("protect-lead").textContent = "Write these 24 words on paper. This step is required. MySecureERP cannot reset the phrase. It can be replaced later, and it cannot be removed.";
+  document.getElementById("security-cards").hidden = true;
+  document.getElementById("protect-key-ask").hidden = true;
+  document.getElementById("protect-password").hidden = true;
+  document.getElementById("protect-pin").hidden = true;
+  document.getElementById("protect-phrase").hidden = false;
+  document.getElementById("protect-next").textContent = "I wrote it down";
+  fillPhrase(payload, "protect-words", "protect-quiz");
+}
 
 function prepareProtect() {
   const host = document.getElementById("security-cards");
@@ -230,95 +262,109 @@ function prepareProtect() {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.id = `opt-${card.id}`;
-      input.disabled = Boolean(card.soon);
       const title = document.createElement("strong");
-      title.textContent = card.soon ? `${card.title} — coming soon` : card.title;
+      title.textContent = card.title;
       const body = document.createElement("span");
       body.textContent = card.text;
       label.append(input, title, body);
       host.append(label);
+      input.addEventListener("change", () => {
+        if (card.id === "password") document.getElementById("protect-password").hidden = !input.checked;
+        if (card.id === "key") document.getElementById("protect-key-ask").hidden = !input.checked;
+      });
     });
     document.getElementById("protect-pass").addEventListener("input", (event) => {
       document.getElementById("protect-strength").textContent = strengthHint(event.target.value);
     });
+    document.getElementById("key-also-yes").addEventListener("change", () => {
+      document.getElementById("protect-key-password").hidden = !document.getElementById("key-also-yes").checked;
+    });
+    document.getElementById("key-also-no").addEventListener("change", () => {
+      document.getElementById("protect-key-password").hidden = !document.getElementById("key-also-yes").checked;
+    });
   }
-  if (document.getElementById("opt-phrase").dataset.ready === "1") return;
-  window.logicethos.securityProbe().then((probe) => {
+  if (phrasePayload || host.dataset.ready === "1" || host.dataset.ready === "loading") return;
+  host.dataset.ready = "loading";
+  window.logicethos.securityPhrasePending().then((pending) => {
+    if (pending && pending.pending && pending.words) {
+      showProtectPhrase(pending);
+      host.dataset.ready = "1";
+      return null;
+    }
+    return window.logicethos.securityProbe();
+  }).then((probe) => {
+    if (!probe) return;
     const note = document.getElementById("protect-note");
     const hasKey = probe && probe.hardware > 0;
     document.getElementById("opt-password").checked = !hasKey;
     document.getElementById("opt-key").checked = hasKey;
-    document.getElementById("opt-phrase").checked = true;
-    document.getElementById("opt-phrase").dataset.ready = "1";
+    document.getElementById("protect-password").hidden = hasKey;
+    document.getElementById("protect-key-ask").hidden = !hasKey;
+    document.getElementById("key-also-no").checked = true;
+    host.dataset.ready = "1";
     note.textContent = hasKey
-      ? "A security key was detected. Security key plus a recovery phrase is the recommended pair."
-      : `${(probe && probe.message) || "No security key is plugged in."} Password plus a recovery phrase is the recommended pair.`;
+      ? "A security key was detected. The recovery phrase still comes next, and it is required."
+      : `${(probe && probe.message) || "No security key is plugged in."} The recovery phrase comes next, and it is required.`;
+    if (probe && probe.accessDenied) note.textContent = probe.message;
     if (probe && probe.simulated) note.textContent += " A software authenticator can stand in for a key on this machine.";
   }).catch((err) => {
     document.getElementById("protect-note").textContent = err.message || String(err);
   });
 }
 
+function readPair(firstId, secondId) {
+  const password = document.getElementById(firstId).value;
+  const again = document.getElementById(secondId).value;
+  if (password.length < 8) return { error: "Use at least 8 characters. This is not your computer's password." };
+  if (password !== again) return { error: "Those passwords do not match." };
+  return { password };
+}
+
 async function protectContinue() {
   const error = document.getElementById("setup-protect-error");
   error.hidden = true;
-  const wantPassword = document.getElementById("opt-password").checked || document.getElementById("opt-keypass").checked;
-  const wantKey = document.getElementById("opt-key").checked || document.getElementById("opt-keypass").checked;
-  const wantPhrase = document.getElementById("opt-phrase").checked;
-  if (!wantPassword && !wantKey && !wantPhrase) {
-    error.hidden = false;
-    error.textContent = "Choose at least one way to unlock the books.";
-    return;
-  }
-  const phraseBox = document.getElementById("protect-phrase");
-  if (!phrasePayload) {
-    if (wantPassword) {
-      document.getElementById("protect-password").hidden = false;
-      const password = document.getElementById("protect-pass").value;
-      const again = document.getElementById("protect-pass2").value;
-      if (password.length < 8 || password !== again) {
-        error.hidden = false;
-        error.textContent = password !== again ? "Those passphrases do not match." : "Use at least 8 characters. This is not your computer's password.";
-        return;
-      }
-      await window.logicethos.securityPassphrase(password);
-    }
-    if (wantKey) {
-      const enrolled = await enrollHardwareKey("Security key", "protect-pin", "protect-pin-value");
-      if (!enrolled) return;
-    }
-    if (wantPhrase) {
-      phrasePayload = await window.logicethos.securityPhraseStart();
-      phraseBox.hidden = false;
-      const list = document.getElementById("protect-words");
-      list.replaceChildren();
-      (phrasePayload.words || []).forEach((word) => {
-        const item = document.createElement("li");
-        item.textContent = word;
-        list.append(item);
-      });
-      const quiz = document.getElementById("protect-quiz");
-      quiz.replaceChildren();
-      (phrasePayload.questions || []).forEach((item) => {
-        const label = document.createElement("label");
-        label.append(document.createTextNode(`Word ${item.position}`));
-        const input = document.createElement("input");
-        input.dataset.index = String(item.index);
-        input.autocomplete = "off";
-        input.spellcheck = false;
-        label.append(input);
-        quiz.append(label);
-      });
-      return;
-    }
-  } else {
+  if (phrasePayload) {
     const answers = {};
     document.querySelectorAll("#protect-quiz input").forEach((input) => { answers[input.dataset.index] = input.value.trim(); });
     await window.logicethos.securityPhraseConfirm(answers);
     phrasePayload = null;
+    const snap = await window.logicethos.setupProtected();
+    if (window.applySnapshot) window.applySnapshot(snap);
+    return;
   }
-  const snap = await window.logicethos.setupProtected();
-  if (window.applySnapshot) window.applySnapshot(snap);
+  const wantPassword = document.getElementById("opt-password").checked;
+  const wantKey = document.getElementById("opt-key").checked;
+  if (!wantPassword && !wantKey) {
+    error.hidden = false;
+    error.textContent = "Choose a password, a security key, or both. The recovery phrase comes next.";
+    return;
+  }
+  if (wantPassword) {
+    document.getElementById("protect-password").hidden = false;
+    const pair = readPair("protect-pass", "protect-pass2");
+    if (pair.error) {
+      error.hidden = false;
+      error.textContent = pair.error;
+      return;
+    }
+    await window.logicethos.securityPassphrase(pair.password);
+  }
+  let keyPassword = "";
+  if (wantKey) {
+    if (document.getElementById("key-also-yes").checked) {
+      document.getElementById("protect-key-password").hidden = false;
+      const pair = readPair("protect-key-pass", "protect-key-pass2");
+      if (pair.error) {
+        error.hidden = false;
+        error.textContent = pair.error;
+        return;
+      }
+      keyPassword = pair.password;
+    }
+    const enrolled = await enrollHardwareKey("Security key", "protect-pin", "protect-pin-value", keyPassword);
+    if (!enrolled) return;
+  }
+  showProtectPhrase(await window.logicethos.securityPhraseStart());
 }
 
 document.getElementById("protect-next").addEventListener("click", () => {
@@ -336,24 +382,34 @@ async function refreshSlots() {
   (slots || []).forEach((slot) => {
     const item = document.createElement("li");
     const when = slot.created ? new Date(Number(slot.created) * 1000).toLocaleString() : "";
-    item.textContent = `${slot.name}${slot.soft ? " (software stand-in)" : ""} — ${slot.type} — ${when}`;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "ghost";
-    remove.textContent = "Remove";
-    remove.addEventListener("click", async () => {
-      const rotate = window.confirm("If this method might be compromised, rotate the encryption key as well? Other methods that cannot be re-wrapped will need to be created again.");
-      try {
-        await window.logicethos.securityRemove({ id: slot.id, rotate });
-        await window.logicethos.securitySeal("");
-        refreshSlots();
-      } catch (err) {
-        const box = document.getElementById("security-error");
-        box.hidden = false;
-        box.textContent = err.message || String(err);
-      }
-    });
-    item.append(remove);
+    const extra = slot.needsPassword ? " and password" : "";
+    item.textContent = `${slot.name}${slot.soft ? " (software stand-in)" : ""}${extra} — ${slot.type} — ${when}`;
+    if (slot.type === "phrase") {
+      const replace = document.createElement("button");
+      replace.type = "button";
+      replace.className = "ghost";
+      replace.textContent = "Replace";
+      replace.addEventListener("click", () => startPhraseReplace());
+      item.append(replace);
+    } else {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        const rotate = window.confirm("If this method might be compromised, rotate the encryption key as well? Other methods that cannot be re-wrapped will need to be created again.");
+        try {
+          await window.logicethos.securityRemove({ id: slot.id, rotate });
+          await window.logicethos.securitySeal("");
+          refreshSlots();
+        } catch (err) {
+          const box = document.getElementById("security-error");
+          box.hidden = false;
+          box.textContent = err.message || String(err);
+        }
+      });
+      item.append(remove);
+    }
     list.append(item);
   });
 }
@@ -385,33 +441,69 @@ document.getElementById("security-pass-save").addEventListener("click", async ()
     document.getElementById("security-error").textContent = err.message || String(err);
   }
 });
-document.getElementById("security-add-key").addEventListener("click", async () => {
+document.getElementById("security-add-key").addEventListener("click", () => {
+  document.getElementById("security-key-ask").hidden = false;
+  document.getElementById("security-key-also-no").checked = true;
+  document.getElementById("security-key-pass").hidden = true;
+});
+document.getElementById("security-key-also-yes").addEventListener("change", () => {
+  document.getElementById("security-key-pass").hidden = !document.getElementById("security-key-also-yes").checked;
+});
+document.getElementById("security-key-also-no").addEventListener("change", () => {
+  document.getElementById("security-key-pass").hidden = !document.getElementById("security-key-also-yes").checked;
+});
+document.getElementById("security-key-enrol").addEventListener("click", async () => {
+  const box = document.getElementById("security-error");
+  box.hidden = true;
   try {
-    const enrolled = await enrollHardwareKey("Security key", "security-pin", "security-pin-value");
+    let keyPassword = "";
+    if (document.getElementById("security-key-also-yes").checked) {
+      const pair = readPair("security-key-pass-value", "security-key-pass2");
+      if (pair.error) throw new Error(pair.error);
+      keyPassword = pair.password;
+    }
+    const enrolled = await enrollHardwareKey("Security key", "security-key-ask", "security-pin-value", keyPassword);
     if (enrolled) {
-      document.getElementById("security-pin").hidden = true;
+      document.getElementById("security-key-ask").hidden = true;
       refreshSlots();
     }
   } catch (err) {
-    document.getElementById("security-error").hidden = false;
-    document.getElementById("security-error").textContent = err.message || String(err);
+    box.hidden = false;
+    box.textContent = err.message || String(err);
   }
 });
-document.getElementById("security-pin-save").addEventListener("click", async () => {
-  document.getElementById("security-add-key").click();
+
+async function startPhraseReplace() {
+  const payload = await window.logicethos.securityPhraseStart();
+  document.getElementById("security-phrase").hidden = false;
+  fillPhrase(payload, "security-words", "security-quiz");
+}
+
+document.getElementById("security-phrase-save").addEventListener("click", async () => {
+  const box = document.getElementById("security-error");
+  box.hidden = true;
+  try {
+    const answers = {};
+    document.querySelectorAll("#security-quiz input").forEach((input) => { answers[input.dataset.index] = input.value.trim(); });
+    await window.logicethos.securityPhraseConfirm(answers);
+    document.getElementById("security-phrase").hidden = true;
+    refreshSlots();
+  } catch (err) {
+    box.hidden = false;
+    box.textContent = err.message || String(err);
+  }
 });
 
-async function enrollHardwareKey(label, boxId, inputId) {
+async function enrollHardwareKey(label, boxId, inputId, keyPassword) {
   const probe = await window.logicethos.securityProbe();
   if (probe.accessDenied) {
     throw new Error(probe.message);
   }
   const box = document.getElementById(boxId);
   const pin = box.hidden ? "" : document.getElementById(inputId).value;
-  if (probe.hardware > 0 || !box.hidden) {
+  if (probe.hardware > 0 || pin) {
     try {
-      await window.logicethos.securityFido(label, pin);
-      box.hidden = true;
+      await window.logicethos.securityFido(label, pin, keyPassword || "");
       return true;
     } catch (err) {
       const message = err.message || String(err);
@@ -426,7 +518,7 @@ async function enrollHardwareKey(label, boxId, inputId) {
     }
   }
   if (probe.simulated || probe.softAvailable) {
-    await window.logicethos.securitySoftKey(label);
+    await window.logicethos.securitySoftKey(label, keyPassword || "");
     const note = document.getElementById("protect-note");
     if (note) note.textContent = "No hardware key is plugged in. A software authenticator on this machine is standing in because this run asked for one. A real YubiKey, SoloKey or Nitrokey replaces it from Security settings.";
     return true;
@@ -434,11 +526,23 @@ async function enrollHardwareKey(label, boxId, inputId) {
   throw new Error(probe.message || "Plug in a security key and touch it, or choose a password instead.");
 }
 document.getElementById("security-add-phrase").addEventListener("click", () => {
-  document.getElementById("setup-screen").hidden = false;
-  showScreen("protect");
-  document.getElementById("protect-phrase").checked = true;
-  document.getElementById("security-dialog").hidden = true;
+  startPhraseReplace().catch((err) => {
+    document.getElementById("security-error").hidden = false;
+    document.getElementById("security-error").textContent = err.message || String(err);
+  });
 });
+
+const logExpandKey = "mysecureerp-log-expanded";
+function applyLogExpanded(expanded) {
+  document.body.classList.toggle("log-expanded", expanded);
+  const button = document.getElementById("setup-log-expand");
+  if (button) button.textContent = expanded ? "Collapse" : "Expand";
+  try { localStorage.setItem(logExpandKey, expanded ? "1" : "0"); } catch (err) { /* the choice stays for this window */ }
+}
+document.getElementById("setup-log-expand").addEventListener("click", () => {
+  applyLogExpanded(!document.body.classList.contains("log-expanded"));
+});
+try { applyLogExpanded(localStorage.getItem(logExpandKey) === "1"); } catch (err) { applyLogExpanded(false); }
 if (window.logicethos && window.logicethos.onOpenSecurity) window.logicethos.onOpenSecurity(openSecurity);
 
 window.mysecureerpSetup = { render: renderSetup, openSecurity };

@@ -41,17 +41,33 @@
       <div class="row">
         <button id="setup-retry" type="button" hidden>Try again</button>
       </div>
-      <div class="setup-log-head">
-        <span>Details</span>
-        <button id="setup-copy" type="button" class="ghost">Copy log</button>
+      <div id="setup-log-panel">
+        <div class="setup-log-head">
+          <span>Details</span>
+          <span class="row">
+            <button id="setup-log-expand" type="button" class="ghost">Expand</button>
+            <button id="setup-copy" type="button" class="ghost">Copy log</button>
+          </span>
+        </div>
+        <pre id="setup-log" class="setup-log" tabindex="0"></pre>
       </div>
-      <pre id="setup-log" class="setup-log" tabindex="0"></pre>
     </section>
     <section id="setup-protect" class="card wide" hidden>
       <p class="eyebrow">Protect your books</p>
-      <h1>How should this computer unlock?</h1>
-      <p class="lede">This is separate from the login you will use inside the books. Pick at least one way to unwrap the encryption key. You can add more later.</p>
+      <h1 id="protect-title">Encryption</h1>
+      <p id="protect-lead" class="lede">This is separate from the login you will use inside the books. Choose a password, a security key, or both. A recovery phrase is the next step, and it is required.</p>
       <div id="security-cards" class="choices"></div>
+      <div id="protect-key-ask" hidden>
+        <p class="lede">Also require a password with this key?</p>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="key-also" id="key-also-no" checked /> <strong>No</strong><span>The key on its own unlocks the books.</span></label>
+          <label class="choice"><input type="radio" name="key-also" id="key-also-yes" /> <strong>Yes</strong><span>The key and this password are both required. Either one alone does nothing.</span></label>
+        </div>
+        <div id="protect-key-password" hidden>
+          <label>Password for this key <input id="protect-key-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm password <input id="protect-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        </div>
+      </div>
       <div id="protect-pin" hidden>
         <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
         <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the books login.</p>
@@ -62,7 +78,6 @@
         <p id="protect-strength" class="fine">Use at least 8 characters. This is not your computer's password.</p>
       </div>
       <div id="protect-phrase" hidden>
-        <p class="lede">Write these 24 words down. They are the recovery seed. MySecureERP cannot reset them.</p>
         <ol id="protect-words" class="phrase"></ol>
         <div id="protect-quiz"></div>
       </div>
@@ -211,22 +226,35 @@
         </div>
         <button id="security-close" type="button" class="ghost">Close</button>
       </div>
-      <p class="lede">Each row is one way to unwrap the same encryption key. Add a second security key so a lost one is not the end of the books.</p>
+      <p class="lede">Each row is one way to unwrap the same encryption key. The recovery phrase is required. It can be replaced with a new phrase, and it cannot be removed. A security key can also require a password, and then both are needed.</p>
       <ul id="security-slot-list" class="wizard-list"></ul>
       <p id="security-error" class="form-error" hidden></p>
       <div class="row">
         <button id="security-add-pass" type="button">Add a password</button>
         <button id="security-add-key" type="button">Add a security key</button>
-        <button id="security-add-phrase" type="button" class="ghost">Create a recovery phrase</button>
+        <button id="security-add-phrase" type="button" class="ghost">Replace recovery phrase</button>
       </div>
-      <div id="security-pin" hidden>
-        <label>Security key PIN <input id="security-pin-value" type="password" autocomplete="off" /></label>
-        <p class="fine">This is the PIN of the key itself. It is not your computer's password.</p>
-        <button id="security-pin-save" type="button">Enrol the key</button>
+      <div id="security-key-ask" hidden>
+        <p class="lede">Also require a password with this key?</p>
+        <label class="check"><input type="radio" name="security-key-also" id="security-key-also-no" checked /> No</label>
+        <label class="check"><input type="radio" name="security-key-also" id="security-key-also-yes" /> Yes</label>
+        <div id="security-key-pass" hidden>
+          <label>Password for this key <input id="security-key-pass-value" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm password <input id="security-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        </div>
+        <label>Security key PIN, if it has one <input id="security-pin-value" type="password" autocomplete="off" /></label>
+        <p class="fine">The PIN belongs to the key. It is not your computer's password. No is the usual answer: the key alone is enough.</p>
+        <button id="security-key-enrol" type="button">Enrol the key</button>
       </div>
       <div id="security-extra" hidden>
         <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" /></label>
         <button id="security-pass-save" type="button">Save password</button>
+      </div>
+      <div id="security-phrase" hidden>
+        <p class="lede">Write these 24 words down. This replaces the previous recovery phrase. The old phrase will no longer open the books.</p>
+        <ol id="security-words" class="phrase"></ol>
+        <div id="security-quiz"></div>
+        <button id="security-phrase-save" type="button">I wrote it down</button>
       </div>
     </div>
   </div>

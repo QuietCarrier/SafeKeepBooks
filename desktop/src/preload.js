@@ -20,10 +20,11 @@ contextBridge.exposeInMainWorld("logicethos", {
   securityProbe: () => ipcRenderer.invoke("security-probe"),
   securitySlots: () => ipcRenderer.invoke("security-slots"),
   securityPassphrase: (password) => ipcRenderer.invoke("security-passphrase", password),
+  securityPhrasePending: () => ipcRenderer.invoke("security-phrase-pending"),
   securityPhraseStart: () => ipcRenderer.invoke("security-phrase-start"),
   securityPhraseConfirm: (answers) => ipcRenderer.invoke("security-phrase-confirm", answers),
-  securityFido: (label, pin) => ipcRenderer.invoke("security-fido", { label, pin }),
-  securitySoftKey: (label) => ipcRenderer.invoke("security-soft-key", label),
+  securityFido: (label, pin, password) => ipcRenderer.invoke("security-fido", { label, pin, password }),
+  securitySoftKey: (label, password) => ipcRenderer.invoke("security-soft-key", { label, password }),
   securityRemove: (body) => ipcRenderer.invoke("security-remove", body),
   securitySeal: (folder) => ipcRenderer.invoke("security-seal", folder),
   onOpenSecurity: (callback) => {
