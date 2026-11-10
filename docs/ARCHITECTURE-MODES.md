@@ -191,7 +191,7 @@ Order, once this is built:
 
 1. Welcome, then download, verify and install. Unchanged.
 2. **Create your MySecureERP login.** Unchanged. Name, email, password, confirm, strength hint. Copy stays as it is: this is the ERPNext user, stored on this computer, not the computer's password.
-3. **Encryption**, then the recovery phrase. The heading is Encryption. The choices are Password, and Security Key & Optional Password. Adding a key asks whether that key also requires a password (No by default). The recovery phrase is the next screen, not a card, and it cannot be skipped or removed. It can be replaced. This screen does not ask for sudo.
+3. **Encryption.** One choice: No encryption, Password, or Security key. No encryption warns that the books stay readable on this computer and that cloud sync (mode 2) will require encryption. Password and Security key each have their own next page. A security key can also require a password (No by default). The recovery phrase is the page after that, and the three-word check is the page after the words. No encryption skips both. The phrase cannot be removed. It can be replaced from Security settings, which is available after setup from the status-bar menu. This screen does not ask for sudo.
 4. Done.
 
 On a later launch, if `device.key` is present and the encrypted volume (or the current plaintext tree, until mode 1 encryption ships) opens, the app does not ask again. If `device.key` is missing, it asks for any other slot, then the ERPNext login. Those two prompts are never the same form.

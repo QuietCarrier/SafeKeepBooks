@@ -12,7 +12,7 @@ const { createWizardSession, updateInstalledErpnext } = require("./wizard/sessio
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
-const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated } = require("./lifecycle");
+const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff } = require("./lifecycle");
 
 const originalConsoleError = console.error;
 console.error = (...args) => {
@@ -206,8 +206,17 @@ async function openBooks() {
   }
 }
 
-async function sealBooks() {
+function encryptionIsOff() {
+  return encryptionOff(runtime.dataDir) && !realSlots(runtime.dataDir).length;
+}
+
+function noteEncryptionOn() {
   if (!runtime.dataDir) return;
+  fs.rmSync(path.join(runtime.dataDir, "keys", "encryption-off"), { force: true });
+}
+
+async function sealBooks() {
+  if (!runtime.dataDir || encryptionIsOff()) return;
   const tool = keyTool();
   for (const name of SEALED_TREES) {
     const folder = path.join(runtime.dataDir, name);
@@ -409,6 +418,7 @@ function buildMenu() {
         {
           label: "Security",
           click: () => {
+            if (wizard.session.stage !== "done") return;
             if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-security");
           },
         },
@@ -546,7 +556,7 @@ app.whenReady().then(async () => {
   const stale = reapStale(runtime.dataDir);
   if (stale.length) wizard.note(`Stopped ${stale.length} leftover books process${stale.length === 1 ? "" : "es"} from an earlier run.`);
   fs.rmSync(path.join(runtime.dataDir, "keys", "dek.open"), { force: true });
-  if (fs.existsSync(path.join(runtime.dataDir, "keys", "device.key"))) {
+  if (fs.existsSync(path.join(runtime.dataDir, "keys", "device.key")) && !encryptionIsOff()) {
     const leftOpen = ["secrets", "sites", "mariadb", "backups"].filter((name) => hasPlaintext(path.join(runtime.dataDir, name)));
     if (leftOpen.length) {
       wizard.note(`The books were left unencrypted after a crash or a kill (${leftOpen.join(", ")}). Sealing them before continuing.`);
@@ -784,7 +794,26 @@ ipcMain.handle("setup-phrase", async (_event, body) => {
   }
 });
 
+ipcMain.handle("setup-unprotected", async () => {
+  const folder = path.join(runtime.dataDir, "keys");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "encryption-off"), "The books on this computer are not encrypted.\n");
+  wizard.note("Encryption is off. The books stay unencrypted on this computer. Cloud sync will ask for encryption before it starts.");
+  const existing = siteAlreadyCreated(runtime.dataDir);
+  if (existing) {
+    wizard.session.stage = "done";
+    wizard.session.screen = "done";
+    wizard.note("These books already exist. They are not encrypted. Opening them.");
+    if (!runtime.proc || runtime.exited()) runtime.start();
+  } else {
+    wizard.session.screen = "login";
+    wizard.session.step = "setup";
+  }
+  return snapshot();
+});
+
 ipcMain.handle("setup-protected", async () => {
+  noteEncryptionOn();
   if (!realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
     wizard.session.screen = "protect";
     wizard.session.error = "Write down the recovery phrase and confirm the three words. This step is required.";
@@ -965,12 +994,28 @@ ipcMain.handle("retry", async () => {
 });
 ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
-ipcMain.handle("security-passphrase", (_event, password) => keyTool().enrollPassphrase(password));
+ipcMain.handle("security-passphrase", async (_event, password) => {
+  const result = await keyTool().enrollPassphrase(password);
+  noteEncryptionOn();
+  return result;
+});
 ipcMain.handle("security-phrase-pending", () => keyTool().phrasePending());
 ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
-ipcMain.handle("security-phrase-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
-ipcMain.handle("security-fido", (_event, body) => keyTool().enrollFido(body && body.label, body && body.pin, body && body.password));
-ipcMain.handle("security-soft-key", (_event, body) => keyTool().enrollSoftFido(body && body.label, body && body.password));
+ipcMain.handle("security-phrase-confirm", async (_event, answers) => {
+  const result = await keyTool().phraseConfirm(answers || {});
+  noteEncryptionOn();
+  return result;
+});
+ipcMain.handle("security-fido", async (_event, body) => {
+  const result = await keyTool().enrollFido(body && body.label, body && body.pin, body && body.password);
+  noteEncryptionOn();
+  return result;
+});
+ipcMain.handle("security-soft-key", async (_event, body) => {
+  const result = await keyTool().enrollSoftFido(body && body.label, body && body.password);
+  noteEncryptionOn();
+  return result;
+});
 ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));
 ipcMain.handle("security-seal", async (_event, folder) => {
   const target = folder || path.join(runtime.dataDir, "backups");

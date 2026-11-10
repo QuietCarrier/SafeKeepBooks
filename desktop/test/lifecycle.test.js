@@ -34,6 +34,15 @@ test("an unfinished recovery phrase still needs the phrase step", () => {
   assert.equal(booksNeedProtection(dir), true);
 });
 
+test("no encryption is a remembered choice", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "frontend", "site_config.json"), "{}");
+  fs.writeFileSync(path.join(dir, "keys", "encryption-off"), "off\n");
+  assert.equal(booksNeedProtection(dir), false);
+});
+
 test("a version-2 passphrase slot is already protected", () => {
   const dir = tempDir();
   fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });

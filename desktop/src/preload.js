@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("logicethos", {
   setupPhrase: (body) => ipcRenderer.invoke("setup-phrase", body),
   setupOpen: () => ipcRenderer.invoke("setup-open"),
   setupProtected: () => ipcRenderer.invoke("setup-protected"),
+  setupUnprotected: () => ipcRenderer.invoke("setup-unprotected"),
   securityProbe: () => ipcRenderer.invoke("security-probe"),
   securitySlots: () => ipcRenderer.invoke("security-slots"),
   securityPassphrase: (password) => ipcRenderer.invoke("security-passphrase", password),
