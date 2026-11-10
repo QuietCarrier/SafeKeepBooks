@@ -5,6 +5,9 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("logicethos", {
   getSnapshot: () => ipcRenderer.invoke("snapshot"),
   backupNow: () => ipcRenderer.invoke("backup"),
+  syncNow: () => ipcRenderer.invoke("sync-now"),
+  chooseBackupFolder: () => ipcRenderer.invoke("choose-backup-folder"),
+  openBackupFolder: () => ipcRenderer.invoke("open-backup-folder"),
   submitSetup: (form) => ipcRenderer.invoke("setup", form),
   retry: () => ipcRenderer.invoke("retry"),
   openLogs: () => ipcRenderer.invoke("open-logs"),

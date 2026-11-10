@@ -1,11 +1,11 @@
 "use strict";
 
-const { app, BrowserWindow, Menu, ipcMain, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog } = require("electron");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { createBackupProvider } = require("./backup/provider");
-const { backendLabel } = require("./backup/health");
+const { backendLabel, formatAbsolute, formatRelative } = require("./backup/health");
 const { createRuntime } = require("./runtime");
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
@@ -180,7 +180,67 @@ async function snapshot() {
     cloud: cloudStatus,
     recovery: recoveryStatus(),
     restored: restoreMarker(),
+    backupLocation: backupLocation(),
+    backupHistory: backupHistory(),
   };
+}
+
+function preferredBackupFolder() {
+  if (!runtime.dataDir) return "";
+  const pref = path.join(runtime.dataDir, "backup-location.json");
+  try {
+    const saved = JSON.parse(fs.readFileSync(pref, "utf8"));
+    if (saved && saved.path) return saved.path;
+  } catch (err) {
+    /* The site backup folder is the default. */
+  }
+  return "";
+}
+
+function siteBackupFolder() {
+  const site = (edition.site && edition.site.name) || "frontend";
+  return runtime.dataDir ? path.join(runtime.dataDir, "sites", site, "private", "backups") : "";
+}
+
+function backupLocation() {
+  return preferredBackupFolder() || siteBackupFolder() || "";
+}
+
+function backupHistory() {
+  const folders = [preferredBackupFolder(), siteBackupFolder()].filter(Boolean);
+  const seen = new Set();
+  const rows = [];
+  for (const folder of folders) {
+    if (!folder || seen.has(folder) || !fs.existsSync(folder)) continue;
+    seen.add(folder);
+    let names = [];
+    try {
+      names = fs.readdirSync(folder);
+    } catch (err) {
+      continue;
+    }
+    for (const name of names) {
+      if (!/database/.test(name) && !name.endsWith(".sql.gz")) continue;
+      const match = name.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+      let at = null;
+      try {
+        at = match
+          ? `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`
+          : fs.statSync(path.join(folder, name)).mtime.toISOString();
+      } catch (err) {
+        at = null;
+      }
+      rows.push({
+        name,
+        at,
+        relative: formatRelative(at),
+        absolute: formatAbsolute(at),
+        result: "Saved",
+      });
+    }
+  }
+  rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return rows.slice(0, 5);
 }
 
 function restoreMarker() {
@@ -347,6 +407,49 @@ app.whenReady().then(() => {
 
 ipcMain.handle("snapshot", () => snapshot());
 ipcMain.handle("backup", () => runBackup());
+ipcMain.handle("sync-now", async () => {
+  const pairing = runtime.dataDir ? path.join(runtime.dataDir, "cloud-pairing.json") : "";
+  if (!pairing || !fs.existsSync(pairing)) {
+    throw new Error("Cloud sync is not set up.");
+  }
+  const statusPath = path.join(runtime.dataDir, "cloud-status.json");
+  let current = {};
+  try {
+    current = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+  } catch (err) {
+    current = { paired: true };
+  }
+  fs.writeFileSync(statusPath, JSON.stringify({
+    ...current,
+    paired: true,
+    connection: "syncing",
+    lastError: null,
+    message: "Sync requested. This computer encrypts the upload. The hub cannot read it.",
+  }, null, 2));
+  return snapshot();
+});
+ipcMain.handle("choose-backup-folder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose backup folder",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (!result.canceled && result.filePaths && result.filePaths[0] && runtime.dataDir) {
+    fs.mkdirSync(runtime.dataDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(runtime.dataDir, "backup-location.json"),
+      JSON.stringify({ path: result.filePaths[0] }, null, 2)
+    );
+  }
+  return snapshot();
+});
+ipcMain.handle("open-backup-folder", () => {
+  const folder = backupLocation();
+  if (folder) {
+    fs.mkdirSync(folder, { recursive: true });
+    return shell.openPath(folder);
+  }
+  return "";
+});
 ipcMain.handle("setup", async (_event, form) => {
   const fullName = String((form && form.fullName) || "").trim();
   const email = String((form && form.email) || "").trim();

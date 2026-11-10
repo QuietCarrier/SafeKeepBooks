@@ -25,6 +25,48 @@ function formatRelative(iso, now = Date.now()) {
   return formatAbsolute(iso);
 }
 
+function formatCompact(iso, now = Date.now()) {
+  if (!iso) return "never";
+  const seconds = Math.round((now - new Date(iso).getTime()) / 1000);
+  if (Number.isNaN(seconds)) return "unknown";
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return minutes === 1 ? "1 min ago" : `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return hours === 1 ? "1 h ago" : `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 14) return days === 1 ? "1 d ago" : `${days} d ago`;
+  return formatAbsolute(iso);
+}
+
+function cloudBarState(cloud) {
+  const connection = cloud && cloud.connection;
+  if (!cloud || connection === "not-paired" || cloud.paired === false && !connection) return "Not set up";
+  if (connection === "not-paired" || !cloud.available && connection !== "offline") {
+    if (!cloud.paired) return "Not set up";
+  }
+  if (connection === "connecting" || connection === "syncing") return "Syncing";
+  if (connection === "offline" || connection === "suspended" || connection === "error") return "Offline";
+  if (!cloud.paired && connection !== "connected" && connection !== "idle" && connection !== "replicating") {
+    return "Not set up";
+  }
+  return "Synced";
+}
+
+function barDot(backup, cloud) {
+  if (!backup || backup.lastError) return "red";
+  if (!backup.lastBackupAt) return "red";
+  if (backup.running || backup.health === "amber" || backup.health === "red") return "amber";
+  if (cloudBarState(cloud) === "Offline") return "amber";
+  return "green";
+}
+
+function lockLabel(recovery) {
+  if (!recovery || !recovery.confirmed) return "No key";
+  if (recovery.yubikeyCount > 0) return "Key + YubiKey";
+  return "Key set";
+}
+
 function formatAbsolute(iso) {
   if (!iso) return "—";
   const date = new Date(iso);
@@ -78,7 +120,11 @@ function backendLabel(phase) {
 module.exports = {
   healthFromAge,
   formatRelative,
+  formatCompact,
   formatAbsolute,
+  cloudBarState,
+  barDot,
+  lockLabel,
   healthLabel,
   backupMessage,
   backendLabel,

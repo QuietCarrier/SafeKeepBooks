@@ -7,43 +7,14 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="bar" role="status" aria-live="polite">
-    <div class="brand">
-      <span id="backend-dot" class="dot dot-starting" aria-hidden="true"></span>
-      <div>
-        <div class="brand-line">
-          <span id="backend-label" class="backend">Starting</span>
-          <span id="product-name" class="product">Logic Ethos ERP</span>
-        </div>
-        <div id="tagline" class="tagline">Accounts, stock and operations for UK businesses</div>
-      </div>
-    </div>
-    <div class="backup" id="cloud-block">
-      <div class="backup-copy">
-        <div class="backup-line">
-          <span class="kicker">Cloud sync</span>
-          <span id="cloud-when">Not paired</span>
-        </div>
-        <div id="cloud-absolute" class="absolute">—</div>
-      </div>
-      <span id="cloud-pill" class="pill pill-unknown">Not paired</span>
-    </div>
-    <div class="backup">
-      <div class="backup-copy">
-        <div class="backup-line">
-          <span class="kicker" id="provider-label">This computer</span>
-          <span id="backup-when">Last backup never</span>
-        </div>
-        <div id="backup-absolute" class="absolute">—</div>
-      </div>
-      <span id="health-pill" class="pill pill-red">No backup yet</span>
-      <button id="backup-button" type="button">Back up now</button>
-    </div>
-  </header>
-  <div id="recovery-banner" class="recovery-banner" hidden>
-    <p><strong>No recovery method confirmed.</strong> <span id="recovery-banner-text"></span></p>
-    <button id="recovery-open" type="button">Write down the recovery phrase</button>
-  </div>
+  <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
+    <span id="status-dot" class="status-dot dot-red" aria-hidden="true"></span>
+    <span id="status-backup" class="status-item">Last backup: never</span>
+    <span class="status-sep" aria-hidden="true">·</span>
+    <span id="status-cloud" class="status-item">Cloud: Not set up</span>
+    <span id="status-lock-sep" class="status-sep" aria-hidden="true">·</span>
+    <span id="status-lock" class="status-item status-lock">No key</span>
+  </button>
   <main id="content">
     <section id="stage">
       <div id="progress" class="card" hidden>
@@ -128,6 +99,51 @@
     </section>
     <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
   </main>
+  <div id="backup-dialog" class="recovery-dialog" hidden>
+    <div id="backup-dialog-panel" class="card wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title" tabindex="-1">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">Logic Ethos</p>
+          <h1 id="backup-dialog-title">Backup</h1>
+        </div>
+        <button id="backup-close" type="button" class="ghost">Close</button>
+      </div>
+      <p id="backup-summary" class="lede"></p>
+      <section class="dialog-section">
+        <h2>This computer</h2>
+        <p id="backup-detail" class="fine"></p>
+        <p class="fine">Folder <span id="backup-folder">—</span></p>
+        <div class="row">
+          <button id="dialog-backup" type="button">Back up now</button>
+          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
+          <button id="backup-choose-folder" type="button" class="ghost">Choose folder</button>
+        </div>
+      </section>
+      <section class="dialog-section">
+        <h2>Recent backups</h2>
+        <ul id="backup-history" class="history"></ul>
+      </section>
+      <section class="dialog-section">
+        <h2>Cloud</h2>
+        <p id="cloud-detail" class="fine"></p>
+        <div class="row">
+          <button id="dialog-sync" type="button">Sync to cloud now</button>
+          <button id="dialog-restore" type="button" class="ghost">Restore from cloud</button>
+        </div>
+        <p id="sync-note" class="form-error" hidden></p>
+      </section>
+      <section class="dialog-section">
+        <h2>Recovery key</h2>
+        <p id="recovery-detail" class="fine"></p>
+        <p class="fine">If you lose the recovery phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
+        <div class="row">
+          <button id="dialog-phrase" type="button">Recovery phrase</button>
+          <button id="dialog-yubikey" type="button" class="ghost">YubiKey</button>
+        </div>
+        <p id="yubikey-note" class="form-error" hidden></p>
+      </section>
+    </div>
+  </div>
   <div id="recovery-dialog" class="recovery-dialog" hidden>
     <form id="recovery-card" class="card">
       <p class="eyebrow">Recovery</p>

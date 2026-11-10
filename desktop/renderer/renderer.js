@@ -1,17 +1,13 @@
 "use strict";
 
-const backendDot = document.getElementById("backend-dot");
-const backendLabel = document.getElementById("backend-label");
-const productName = document.getElementById("product-name");
-const tagline = document.getElementById("tagline");
-const providerLabel = document.getElementById("provider-label");
-const backupWhen = document.getElementById("backup-when");
-const backupAbsolute = document.getElementById("backup-absolute");
-const healthPill = document.getElementById("health-pill");
-const backupButton = document.getElementById("backup-button");
-const cloudWhen = document.getElementById("cloud-when");
-const cloudAbsolute = document.getElementById("cloud-absolute");
-const cloudPill = document.getElementById("cloud-pill");
+const statusBar = document.getElementById("status-bar");
+const statusDot = document.getElementById("status-dot");
+const statusBackup = document.getElementById("status-backup");
+const statusCloud = document.getElementById("status-cloud");
+const statusLock = document.getElementById("status-lock");
+const backupDialog = document.getElementById("backup-dialog");
+const backupDialogPanel = document.getElementById("backup-dialog-panel");
+const dialogBackup = document.getElementById("dialog-backup");
 const progress = document.getElementById("progress");
 const progressTitle = document.getElementById("progress-title");
 const progressBody = document.getElementById("progress-body");
@@ -23,8 +19,6 @@ const formError = document.getElementById("form-error");
 const errorCard = document.getElementById("error");
 const errorBody = document.getElementById("error-body");
 const desk = document.getElementById("desk");
-const recoveryBanner = document.getElementById("recovery-banner");
-const recoveryBannerText = document.getElementById("recovery-banner-text");
 const recoveryDialog = document.getElementById("recovery-dialog");
 const recoveryTitle = document.getElementById("recovery-title");
 const recoveryWarning = document.getElementById("recovery-warning");
@@ -45,39 +39,92 @@ function show(el, on) {
   el.hidden = !on;
 }
 
+function cloudWords(cloud) {
+  const connection = cloud && cloud.connection;
+  if (!cloud || connection === "not-paired" || (cloud.paired === false && !connection)) return "Not set up";
+  if (connection === "connecting" || connection === "syncing") return "Syncing";
+  if (connection === "offline" || connection === "suspended" || connection === "error") return "Offline";
+  if (!cloud.paired && connection !== "connected" && connection !== "idle" && connection !== "replicating") return "Not set up";
+  return "Synced";
+}
+
+function dotKind(backup, cloud) {
+  if (!backup || backup.lastError || !backup.lastBackupAt) return "red";
+  if (backup.running || backup.health === "amber" || backup.health === "red") return "amber";
+  if (cloudWords(cloud) === "Offline") return "amber";
+  return "green";
+}
+
+function lockWords(recovery) {
+  if (!recovery || !recovery.confirmed) return "No key";
+  if (recovery.yubikeyCount > 0) return "Key + YubiKey";
+  return "Key set";
+}
+
+function compactAge(iso) {
+  if (!iso) return "never";
+  const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (Number.isNaN(seconds)) return "unknown";
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return minutes === 1 ? "1 min ago" : `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return hours === 1 ? "1 h ago" : `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 14) return days === 1 ? "1 d ago" : `${days} d ago`;
+  return "earlier";
+}
+
 function apply(snap) {
   lastSnap = snap;
   document.title = snap.productName || "Logic Ethos ERP";
-  productName.textContent = snap.productName || "Logic Ethos ERP";
-  tagline.textContent = snap.tagline || "";
-  backendLabel.textContent = snap.backendLabel || "Starting";
-  backendDot.className = "dot dot-" + (snap.phase || "starting");
   const backup = snap.backup || {};
-  providerLabel.textContent = backup.providerLabel || "Backup";
-  const relative = backup.lastBackupRelative || "Never";
-  backupWhen.textContent = relative === "Never" ? "Last backup never" : `Last backup ${relative}`;
-  backupAbsolute.textContent = backup.lastBackupAbsolute || "—";
-  healthPill.textContent = backup.healthLabel || "Unknown";
-  healthPill.className = "pill pill-" + (backup.running ? "amber" : (backup.health || "unknown"));
-  healthPill.title = backup.message || "";
-  const canBackup = snap.phase === "running" && backup.available && !backup.running;
-  backupButton.disabled = !canBackup;
-  backupButton.textContent = backup.running ? "Backing up…" : "Back up now";
   const cloud = snap.cloud || {};
-  const cloudRelative = cloud.lastSyncRelative || "Not paired";
-  cloudWhen.textContent = cloud.lastSyncAt ? `Last sync ${cloudRelative}` : cloudRelative;
-  if (cloud.lagSeconds != null && (cloud.connection === "connected" || cloud.connection === "replicating")) {
-    cloudAbsolute.textContent = `Lag ${cloud.lagSeconds}s · ${cloud.lastSyncAbsolute || "—"}`;
-  } else {
-    cloudAbsolute.textContent = cloud.message || cloud.lastSyncAbsolute || "—";
-  }
-  cloudPill.textContent = cloud.healthLabel || "Not paired";
-  cloudPill.className = "pill pill-" + (cloud.health || "unknown");
-  cloudPill.title = cloud.message || "";
   const recovery = snap.recovery || {};
+  const age = compactAge(backup.lastBackupAt);
+  const cloudLabel = cloudWords(cloud);
+  const lock = lockWords(recovery);
+  statusBackup.textContent = backup.running ? "Last backup: in progress" : `Last backup: ${age}`;
+  statusCloud.textContent = `Cloud: ${cloudLabel}`;
+  statusLock.textContent = lock;
+  statusDot.className = "status-dot dot-" + dotKind(backup, cloud);
+  const exact = backup.lastBackupAbsolute && backup.lastBackupAbsolute !== "—"
+    ? `${backup.lastBackupAbsolute}. ${backup.message || ""}`
+    : (backup.message || "No backup yet");
+  statusBar.title = `${exact} Cloud ${cloudLabel}. ${lock}.`;
+  const canBackup = snap.phase === "running" && backup.available && !backup.running;
+  dialogBackup.disabled = !canBackup;
+  dialogBackup.textContent = backup.running ? "Backing up…" : "Back up now";
+  document.getElementById("backup-summary").textContent = backup.message || "";
+  document.getElementById("backup-detail").textContent = exact;
+  document.getElementById("backup-folder").textContent = snap.backupLocation || "—";
+  document.getElementById("cloud-detail").textContent = cloud.message || cloudLabel;
+  document.getElementById("dialog-sync").disabled = cloudLabel === "Not set up" || cloudLabel === "Syncing";
+  const recoveryWarningText = recovery.confirmed
+    ? (recovery.yubikeyCount ? `Recovery phrase confirmed. ${recovery.yubikeyCount} YubiKey${recovery.yubikeyCount === 1 ? "" : "s"} enrolled.` : "Recovery phrase confirmed on this computer.")
+    : "No recovery phrase has been confirmed yet.";
+  document.getElementById("recovery-detail").textContent = recoveryWarningText;
+  const history = document.getElementById("backup-history");
+  history.replaceChildren();
+  const rows = snap.backupHistory || [];
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No backups yet.";
+    history.appendChild(empty);
+  } else {
+    rows.forEach((row) => {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = row.relative || row.name;
+      name.title = row.absolute || row.name;
+      const result = document.createElement("span");
+      result.className = "when";
+      result.textContent = row.result || "Saved";
+      item.append(name, result);
+      history.appendChild(item);
+    });
+  }
   const unconfirmed = !recovery.confirmed;
-  recoveryBanner.hidden = !unconfirmed || !snap.siteReady;
-  recoveryBannerText.textContent = recovery.warning || "If you lose the phrase and every YubiKey, nobody can restore your data.";
   if (snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
     recoveryOffered = true;
     openRecovery();
@@ -121,15 +168,88 @@ function apply(snap) {
   lastPhase = snap.phase;
 }
 
-backupButton.addEventListener("click", async () => {
-  backupButton.disabled = true;
-  backupButton.textContent = "Backing up…";
+let dialogReturn = null;
+
+function openBackupDialog() {
+  dialogReturn = document.activeElement;
+  backupDialog.hidden = false;
+  statusBar.setAttribute("aria-expanded", "true");
+  backupDialogPanel.focus();
+}
+
+function closeBackupDialog() {
+  if (backupDialog.hidden) return;
+  backupDialog.hidden = true;
+  statusBar.setAttribute("aria-expanded", "false");
+  const back = dialogReturn && dialogReturn.focus ? dialogReturn : statusBar;
+  dialogReturn = null;
+  back.focus();
+}
+
+statusBar.addEventListener("click", () => openBackupDialog());
+document.getElementById("backup-close").addEventListener("click", () => closeBackupDialog());
+document.addEventListener("keydown", (event) => {
+  if (backupDialog.hidden) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeBackupDialog();
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const items = [...backupDialog.querySelectorAll("button, input, textarea, select, a[href]")].filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+dialogBackup.addEventListener("click", async () => {
+  dialogBackup.disabled = true;
+  dialogBackup.textContent = "Backing up…";
   try {
     apply(await window.logicethos.backupNow());
   } catch (err) {
-    formError.hidden = false;
-    formError.textContent = err.message || "Backup failed";
+    document.getElementById("backup-summary").textContent = err.message || "Backup failed";
+    dialogBackup.disabled = false;
+    dialogBackup.textContent = "Back up now";
   }
+});
+document.getElementById("dialog-sync").addEventListener("click", async () => {
+  const note = document.getElementById("sync-note");
+  note.hidden = true;
+  try {
+    apply(await window.logicethos.syncNow());
+  } catch (err) {
+    note.hidden = false;
+    note.textContent = err.message || "Cloud sync is not set up.";
+  }
+});
+document.getElementById("backup-choose-folder").addEventListener("click", async () => {
+  apply(await window.logicethos.chooseBackupFolder());
+});
+document.getElementById("backup-open-folder").addEventListener("click", () => window.logicethos.openBackupFolder());
+document.getElementById("dialog-restore").addEventListener("click", () => {
+  closeBackupDialog();
+  firstRun = "restore";
+  showRestoreStep("signin");
+  document.body.classList.add("restore-overlay");
+  applyLast();
+});
+document.getElementById("dialog-phrase").addEventListener("click", () => {
+  closeBackupDialog();
+  openRecovery();
+});
+document.getElementById("dialog-yubikey").addEventListener("click", async () => {
+  const note = document.getElementById("yubikey-note");
+  const result = await window.logicethos.probeYubikey();
+  note.hidden = false;
+  note.textContent = (result && result.message) || "No YubiKey responded. Plug in a FIDO2 key and try again. The recovery phrase still works.";
 });
 
 setup.addEventListener("submit", async (event) => {
@@ -175,6 +295,7 @@ document.getElementById("restore-back").addEventListener("click", () => {
     showRestoreStep("signin");
   } else if (firstRun !== "progress") {
     firstRun = "welcome";
+    document.body.classList.remove("restore-overlay");
   }
   applyLast();
 });
@@ -330,10 +451,6 @@ async function openRecovery() {
   }
 }
 
-document.getElementById("recovery-open").addEventListener("click", () => {
-  recoveryOffered = true;
-  openRecovery();
-});
 document.getElementById("recovery-close").addEventListener("click", () => {
   recoveryDialog.hidden = true;
 });
@@ -381,7 +498,7 @@ document.getElementById("recovery-card").addEventListener("submit", async (event
     recoveryNext.hidden = true;
     recoveryResult.hidden = false;
     recoveryResult.textContent = "The phrase is confirmed and has been removed from this computer. Either that phrase or any enrolled YubiKey can restore a new computer. If you lose both, nobody can.";
-    recoveryBanner.hidden = true;
+    /* The phrase confirmation is reflected by the lock token on the status line. */
   } catch (err) {
     recoveryFail(err.message || "Those words did not match");
   } finally {

@@ -4,7 +4,7 @@ Desktop ERPNext for small UK businesses, published by Logic Ethos Ltd.
 
 A customer downloads one installer. The app opens a window, asks who the administrator is, and shows ERPNext. It does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis. MariaDB, Valkey (Redis-compatible), Python, Node and the Frappe site are inside a Linux rootfs that the app starts itself.
 
-The window has a status bar along the top: backend state, when the last full backup was taken (relative and absolute time), whether that backup is healthy, a **Back up now** button, and cloud sync (last upload and lag). A red strip stays up until a recovery phrase has been written down and confirmed. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
+A thin status line sits at the top of the window: last backup, cloud sync (Synced, Syncing, Offline, or Not set up), and whether a recovery key is confirmed. A coloured dot is green when the backup is recent, amber when it is overdue or the cloud is offline, and red when a backup has never succeeded or the last one failed. Click the line to open Backup. That dialog holds Back up now, Sync to cloud now, the backup folder, Restore from cloud, recent backups, and the recovery phrase or YubiKey. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
 
 ERPNext and Frappe are GPL-3.0. This repository is GPL-3.0 for the same reason. See `LICENSE` and `NOTICE`.
 
@@ -83,7 +83,7 @@ Rebuilding the same version does not migrate. The build timestamp is not part of
 
 ## Backups
 
-**Back up now** runs `bench --site frontend backup --with-files`. The status bar reads the timestamp back:
+**Back up now**, inside the Backup dialog, runs `bench --site frontend backup --with-files`. The status line reads the timestamp back:
 
 - **Healthy** (green): within 24 hours
 - **Ageing** (amber): within 72 hours

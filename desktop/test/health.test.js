@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { healthFromAge, formatRelative, healthLabel, backupMessage } = require("../src/backup/health");
+const { healthFromAge, formatRelative, formatCompact, healthLabel, backupMessage, cloudBarState, barDot, lockLabel } = require("../src/backup/health");
 const { createBackupProvider } = require("../src/backup/provider");
 const { assessCloud } = require("../src/backup/cloud");
 
@@ -20,6 +20,29 @@ test("relative time is plain English", () => {
   assert.equal(formatRelative("2026-11-09T11:59:40Z", now), "just now");
   assert.equal(formatRelative("2026-11-09T10:00:00Z", now), "2 hours ago");
   assert.equal(formatRelative("2026-11-07T12:00:00Z", now), "2 days ago");
+});
+
+test("the status line uses a short backup age", () => {
+  assert.equal(formatCompact(null, now), "never");
+  assert.equal(formatCompact("2026-11-09T11:59:40Z", now), "just now");
+  assert.equal(formatCompact("2026-11-09T10:00:00Z", now), "2 h ago");
+  assert.equal(formatCompact("2026-11-07T12:00:00Z", now), "2 d ago");
+});
+
+test("cloud and backup dots use the status-line words", () => {
+  assert.equal(cloudBarState(null), "Not set up");
+  assert.equal(cloudBarState({ paired: false, connection: "not-paired", available: false }), "Not set up");
+  assert.equal(cloudBarState({ paired: true, connection: "connected", health: "green" }), "Synced");
+  assert.equal(cloudBarState({ paired: true, connection: "syncing" }), "Syncing");
+  assert.equal(cloudBarState({ paired: true, connection: "offline" }), "Offline");
+  assert.equal(barDot({ lastBackupAt: null, health: "red", lastError: null }, null), "red");
+  assert.equal(barDot({ lastBackupAt: "2026-11-09T11:00:00Z", health: "green", lastError: "disk full" }, null), "red");
+  assert.equal(barDot({ lastBackupAt: "2026-11-08T00:00:00Z", health: "amber", lastError: null }, { paired: true, connection: "connected" }), "amber");
+  assert.equal(barDot({ lastBackupAt: "2026-11-09T11:00:00Z", health: "green", lastError: null }, { paired: true, connection: "offline" }), "amber");
+  assert.equal(barDot({ lastBackupAt: "2026-11-09T11:00:00Z", health: "green", lastError: null }, { paired: true, connection: "connected" }), "green");
+  assert.equal(lockLabel({ confirmed: false }), "No key");
+  assert.equal(lockLabel({ confirmed: true, yubikeyCount: 0 }), "Key set");
+  assert.equal(lockLabel({ confirmed: true, yubikeyCount: 2 }), "Key + YubiKey");
 });
 
 test("labels distinguish a missing backup from an old one", () => {
