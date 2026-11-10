@@ -1,6 +1,6 @@
 """Local key ceremony. Nothing here is sent to the hub.
 
-    python3 -m logicethos_zk status --dir ~/.local/share/logicethos-erp/keys
+    python3 -m logicethos_zk status --dir ~/.local/share/safekeepbooks/keys
     python3 -m logicethos_zk start --dir ...
     python3 -m logicethos_zk quiz --dir ...
     python3 -m logicethos_zk confirm --dir ...   # answers JSON on stdin
