@@ -147,7 +147,9 @@ jobs:
   release:
     name: GitHub Release
     needs: package
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.package.result == 'success' || needs.package.result == 'failure') }}
+    # A cancelled matrix leg (macOS runners are often unavailable) must not
+    # skip the release. The asset step still requires the Linux installer.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.package.result == 'success' || needs.package.result == 'failure' || needs.package.result == 'cancelled') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
