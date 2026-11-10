@@ -4,6 +4,8 @@ MySecureERP, built on ERPNext, is a desktop application for small UK businesses,
 
 ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.
 
+The three product modes (local, zero-knowledge sync, and multi-user server) and the key-slot design are in `docs/ARCHITECTURE-MODES.md`.
+
 ## Decision
 
 Ship the small MySecureERP shell. It installs ERPNext from Frappe's official sources the first time it runs. The download is about 150 MB and does not contain ERPNext, MariaDB or Valkey.
