@@ -1,11 +1,11 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { LinuxRuntime } = require("./linux");
 const { WindowsRuntime } = require("./windows");
 const { MacRuntime } = require("./macos");
+const paths = require("../paths");
 
 function firstExisting(candidates) {
   return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || candidates[0];
@@ -57,23 +57,20 @@ function createRuntime({ edition, resourcesPath, devRoot }) {
 }
 
 function rememberedDataDir() {
-  try {
-    const file = path.join(os.homedir(), ".config", "safekeepbooks", "install.json");
-    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (saved && saved.dataDir) return saved.dataDir;
-  } catch (err) {
-    return "";
+  const files = [paths.installJsonFile(), paths.legacyInstallJsonFile()];
+  for (const file of files) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (saved && saved.dataDir) return saved.dataDir;
+    } catch (err) {
+      /* The next candidate, or the default directory. */
+    }
   }
   return "";
 }
 
 function defaultDataDir() {
-  if (process.env.XDG_DATA_HOME && process.platform === "linux") {
-    return path.join(process.env.XDG_DATA_HOME, "safekeepbooks");
-  }
-  if (process.platform === "linux") return path.join(os.homedir(), ".local", "share", "safekeepbooks");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "SafeKeepBooks");
-  return path.join(process.env.APPDATA || os.homedir(), "SafeKeepBooks");
+  return paths.defaultDataDir();
 }
 
 module.exports = { createRuntime, defaultDataDir, rememberedDataDir };

@@ -1,12 +1,12 @@
 # Architecture
 
-SafeKeepBooks, built on ERPNext, is a desktop application for small UK businesses, published by Logic Ethos Ltd. The customer installs one application. They are not asked to install Docker Desktop, Python, Node, MariaDB or Redis.
+MySecureERP, built on ERPNext, is a desktop application for small UK businesses, published by Logic Ethos Ltd. The customer installs one application. They are not asked to install Docker Desktop, Python, Node, MariaDB or Redis.
 
-ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
+ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.
 
 ## Decision
 
-Ship the small SafeKeepBooks shell. It installs ERPNext from Frappe's official sources the first time it runs. The download is about 150 MB and does not contain ERPNext, MariaDB or Valkey.
+Ship the small MySecureERP shell. It installs ERPNext from Frappe's official sources the first time it runs. The download is about 150 MB and does not contain ERPNext, MariaDB or Valkey.
 
 | Platform | How the rootfs runs | What the customer does |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Ship the small SafeKeepBooks shell. It installs ERPNext from Frappe's official s
 
 The shell is Electron. ERPNext's desk is built and tested for Chromium. Electron embeds one Chromium on Windows, macOS and Linux, so a screen that works here works on the other two. Tauri would render the same HTML in WebView2, WKWebView and WebKitGTK, which is where Frappe UI bugs show up (printing, websockets, layout).
 
-The wizard pulls OCI images with the registry v2 API (`desktop/src/oci`). It understands manifest lists, selects `linux/amd64` or `linux/arm64`, checks every blob's sha256 against the manifest, applies layer whiteouts, and resumes a partial download. Docker is not installed on the customer's machine. The unpacked ERPNext tree is the root the existing launchers start. MariaDB and Valkey stay in their own unpacked trees and are started beside it. SafeKeepBooks then copies only its glue into `/opt/logicethos`: the entrypoint, the MariaDB crash-safety settings, and the backup and sync agent. The upstream trees are not otherwise modified, so the customer can compare them with the digests on screen.
+The wizard pulls OCI images with the registry v2 API (`desktop/src/oci`). It understands manifest lists, selects `linux/amd64` or `linux/arm64`, checks every blob's sha256 against the manifest, applies layer whiteouts, and resumes a partial download. Docker is not installed on the customer's machine. The unpacked ERPNext tree is the root the existing launchers start. MariaDB and Valkey stay in their own unpacked trees and are started beside it. MySecureERP then copies only its glue into `/opt/logicethos`: the entrypoint, the MariaDB crash-safety settings, and the backup and sync agent. The upstream trees are not otherwise modified, so the customer can compare them with the digests on screen.
 
 ## What was rejected
 
@@ -55,12 +55,12 @@ MariaDB listens on `127.0.0.1` only. nginx is the only process the window talks 
 
 ## Data, and what an upgrade is allowed to touch
 
-Linux install directory: `~/.local/lib/safekeepbooks`
+Linux install directory: `~/.local/lib/mysecureerp`
 
-Linux data directory: `$XDG_DATA_HOME/safekeepbooks` or `~/.local/share/safekeepbooks`
+Linux data directory: `$XDG_DATA_HOME/mysecureerp` or `~/.local/share/mysecureerp`
 
 ```
-safekeepbooks/
+mysecureerp/
   mariadb/                 InnoDB files and binlogs
   redis/                   Valkey AOF and dump (queues and cache, not the books)
   sites/                   Frappe sites, uploaded files, and bench backups
@@ -72,9 +72,11 @@ safekeepbooks/
   release-marker           edition + ERPNext + Frappe versions last migrated
 ```
 
-Windows keeps that tree on the ext4 volume inside the WSL distro named `SafeKeepBooks` (`%LOCALAPPDATA%\SafeKeepBooks\wsl`). MariaDB on DrvFs (`C:\...` via `/mnt/c`) corrupts under load, so the database is not placed on the Windows filesystem. Logical backups are what you copy out.
+Windows keeps that tree on the ext4 volume inside the WSL distro named `MySecureERP` (`%LOCALAPPDATA%\MySecureERP\wsl`). MariaDB on DrvFs (`C:\...` via `/mnt/c`) corrupts under load, so the database is not placed on the Windows filesystem. Logical backups are what you copy out. If a distro named `SafeKeepBooks` is already registered, the app keeps using that disk instead of importing a second one.
 
-macOS keeps it on the Lima disk for the same reason. The Lima VM is named `SafeKeepBooks`. The Lima template mounts `~/Library/Application Support/SafeKeepBooks/backups` so a finished backup can be copied to the host.
+macOS keeps it on the Lima disk for the same reason. The Lima VM is named `MySecureERP`. The Lima template mounts `~/Library/Application Support/MySecureERP/backups` so a finished backup can be copied to the host. An existing Lima VM named `SafeKeepBooks` is reused, and its data directory is left in place.
+
+On Linux the first launch moves `~/.config/SafeKeepBooks`, `~/.local/share/safekeepbooks` and `~/.local/lib/safekeepbooks` to the MySecureERP names when the destination is missing. A data folder recorded in `install.json` that is not the old default is reused. The `.deb` is named `mysecureerp` and replaces the `safekeepbooks` package. The GitHub repository name is unchanged.
 
 An application upgrade of the shell does not touch the data directory. An ERPNext upgrade is the Update ERPNext command above: backup, then the new pinned digest, then migrate, then roll back the tree if migrate fails. On the next start the supervisor also compares `/opt/logicethos/VERSION` with `release-marker`. If ERPNext, Frappe or the edition id changed, it runs `bench backup --with-files` and then `bench --site <site> migrate`. A failed migrate leaves the marker unchanged, leaves the backup in `sites/<site>/private/backups/`, and does not start the web server. Restore with:
 
@@ -146,7 +148,7 @@ To publish a new pin after an ERPNext release:
 2. Record the index digest and both platform digests with `node desktop/src/oci/cli.js digest --image frappe/erpnext --reference vX.Y.Z` (and the same for `mariadb` and `valkey/valkey`).
 3. Edit `channel/stable.json`. Read the Frappe version from `frappe/__init__.py` inside the verified image and write it on the Frappe row.
 4. Sign it with the publisher's private key, which is not in this repository: `node scripts/sign-channel.js /path/to/channel-private.pem`.
-5. Commit the manifest, the signature and, only if the key was rotated, `channel/public.pem`. Tag a SafeKeepBooks release.
+5. Commit the manifest, the signature and, only if the key was rotated, `channel/public.pem`. Tag a MySecureERP release.
 
 ## Update ERPNext
 

@@ -69,9 +69,20 @@ class MacRuntime {
     return run(this.launchScript, ["exec", "--rootfs-tar", this.rootfsTar, "--data", this.dataDir, "--", "backup"]);
   }
 
+  async instanceName() {
+    if (this.instance) return this.instance;
+    try {
+      const names = await run("limactl", ["list", "--format", "{{.Name}}"]);
+      this.instance = names.split(/\r?\n/).includes("SafeKeepBooks") ? "SafeKeepBooks" : "MySecureERP";
+    } catch (err) {
+      this.instance = "MySecureERP";
+    }
+    return this.instance;
+  }
+
   async _limaJson(file) {
     try {
-      const text = await run("limactl", ["shell", "SafeKeepBooks", "--", "cat", file]);
+      const text = await run("limactl", ["shell", await this.instanceName(), "--", "cat", file]);
       return text ? JSON.parse(text) : {};
     } catch (err) {
       return {};
@@ -91,7 +102,7 @@ class MacRuntime {
     try {
       await run("limactl", [
         "shell",
-        "SafeKeepBooks",
+        await this.instanceName(),
         "--",
         "test",
         "-f",

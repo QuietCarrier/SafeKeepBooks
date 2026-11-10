@@ -86,20 +86,20 @@ case "$(uname -s)" in
     fi
     for appimage in "${appimages[@]}"; do
       embed_static_appimage_runtime "$appimage"
-      renamed="$ROOT/dist/SafeKeepBooks-${VERSION}-$(uname -m).AppImage"
+      renamed="$ROOT/dist/MySecureERP-${VERSION}-$(uname -m).AppImage"
       if [[ "$appimage" != "$renamed" ]]; then
         mv -f "$appimage" "$renamed"
       fi
       echo "AppImage: $renamed"
     done
-    STAGE="$ROOT/dist/safekeepbooks-linux-installer"
+    STAGE="$ROOT/dist/mysecureerp-linux-installer"
     rm -rf "$STAGE"
     mkdir -p "$STAGE"
     cp -a "$ROOT/dist/linux-unpacked" "$STAGE/app"
     cp "$ROOT/scripts/install-linux.sh" "$STAGE/install-linux.sh"
     cp "$EDITION" "$STAGE/edition.json"
     if [[ -f "$ROOT/desktop/assets/icon.png" ]]; then
-      cp "$ROOT/desktop/assets/icon.png" "$STAGE/safekeepbooks.png"
+      cp "$ROOT/desktop/assets/icon.png" "$STAGE/mysecureerp.png"
     fi
     chmod +x "$STAGE/install-linux.sh"
     # The customer tarball carries the compressed runtime. A checkout of the
@@ -113,8 +113,8 @@ case "$(uname -s)" in
         cp "$ROOT/build/logicethos-runtime.tar" "$STAGE/runtime/logicethos-runtime.tar"
       fi
     fi
-    tar -C "$ROOT/dist" -cf - safekeepbooks-linux-installer | zstd -T0 -3 -f -o "$ROOT/dist/SafeKeepBooks-linux-x64-installer.tar.zst"
-    echo "Linux installer: $ROOT/dist/SafeKeepBooks-linux-x64-installer.tar.zst"
+    tar -C "$ROOT/dist" -cf - mysecureerp-linux-installer | zstd -T0 -3 -f -o "$ROOT/dist/MySecureERP-${VERSION}-linux-x64-installer.tar.zst"
+    echo "Linux installer: $ROOT/dist/MySecureERP-${VERSION}-linux-x64-installer.tar.zst"
     ;;
   Darwin)
     npx electron-builder --mac dmg "${BUILDER_ARGS[@]}"

@@ -1,8 +1,8 @@
 {
   "id": "logic-ethos-uk",
-  "productName": "SafeKeepBooks",
+  "productName": "MySecureERP",
   "publisher": "Logic Ethos Ltd",
-  "appId": "uk.co.logicethos.safekeepbooks",
+  "appId": "uk.co.logicethos.mysecureerp",
   "tagline": "Accounts, stock and operations for UK businesses",
   "releaseTrack": "latest",
   "versions": {

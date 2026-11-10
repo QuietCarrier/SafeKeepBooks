@@ -24,33 +24,46 @@ if [ -x /usr/bin/bwrap ]; then
     chmod 0755 '/opt/${sanitizedProductName}/bwrap' || true
 fi
 
-cat > /etc/apparmor.d/safekeepbooks <<'EOF'
-# Allows user namespaces for SafeKeepBooks only. The system-wide restriction
+# The previous package was named safekeepbooks and installed under /opt/SafeKeepBooks.
+# Conflicts/Replaces removes it; this clears a profile or launcher it may leave behind.
+if type update-alternatives >/dev/null 2>&1; then
+    update-alternatives --remove safekeepbooks /opt/SafeKeepBooks/safekeepbooks >/dev/null 2>&1 || true
+fi
+if [ -L /usr/bin/safekeepbooks ]; then
+    rm -f /usr/bin/safekeepbooks
+fi
+if [ -f /etc/apparmor.d/safekeepbooks ] && [ -x /usr/sbin/apparmor_parser ]; then
+    /usr/sbin/apparmor_parser -R /etc/apparmor.d/safekeepbooks || true
+fi
+rm -f /etc/apparmor.d/safekeepbooks /usr/share/applications/safekeepbooks.desktop
+
+cat > /etc/apparmor.d/mysecureerp <<'EOF'
+# Allows user namespaces for MySecureERP only. The system-wide restriction
 # (kernel.apparmor_restrict_unprivileged_userns) stays in place.
 abi <abi/4.0>,
 include <tunables/global>
 
-profile safekeepbooks /opt/${sanitizedProductName}/${executable} flags=(unconfined) {
+profile mysecureerp /opt/${sanitizedProductName}/${executable} flags=(unconfined) {
   userns,
 
-  include if exists <local/safekeepbooks>
+  include if exists <local/mysecureerp>
 }
 
-profile safekeepbooks-bin /opt/${sanitizedProductName}/${executable}.bin flags=(unconfined) {
+profile mysecureerp-bin /opt/${sanitizedProductName}/${executable}.bin flags=(unconfined) {
   userns,
 
-  include if exists <local/safekeepbooks-bin>
+  include if exists <local/mysecureerp-bin>
 }
 
-profile safekeepbooks-bwrap /opt/${sanitizedProductName}/bwrap flags=(unconfined) {
+profile mysecureerp-bwrap /opt/${sanitizedProductName}/bwrap flags=(unconfined) {
   userns,
 
-  include if exists <local/safekeepbooks-bwrap>
+  include if exists <local/mysecureerp-bwrap>
 }
 EOF
 
 if [ -x /usr/sbin/apparmor_parser ]; then
-    /usr/sbin/apparmor_parser -r /etc/apparmor.d/safekeepbooks || true
+    /usr/sbin/apparmor_parser -r /etc/apparmor.d/mysecureerp || true
 fi
 
 if hash update-mime-database 2>/dev/null; then

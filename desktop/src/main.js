@@ -1,7 +1,7 @@
 "use strict";
 
 const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard } = require("electron");
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { createBackupProvider } = require("./backup/provider");
@@ -9,6 +9,7 @@ const { backendLabel, formatAbsolute, formatRelative } = require("./backup/healt
 const { createRuntime } = require("./runtime");
 const { createWizardSession, updateInstalledErpnext } = require("./wizard/session");
 const { addApp } = require("./setup/add-apps");
+const { migrateLegacyInstall } = require("./migrate");
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
 
@@ -79,7 +80,7 @@ function explainUsernsRestriction() {
     path.join(process.resourcesPath || "", "userns-restricted.txt"),
     path.join(DEV_ROOT, "desktop", "linux", "userns-restricted.txt"),
   ]);
-  let detail = "Ubuntu is blocking unprivileged user namespaces. Install the SafeKeepBooks .deb for a full sandbox.";
+  let detail = "Ubuntu is blocking unprivileged user namespaces. Install the MySecureERP .deb for a full sandbox.";
   try {
     if (notice && fs.existsSync(notice)) detail = fs.readFileSync(notice, "utf8").trim();
   } catch (err) {
@@ -103,7 +104,18 @@ function loadRuntimeVersion(rootfs) {
   }
 }
 
+function legacyLimaInstance() {
+  if (process.platform !== "darwin") return false;
+  try {
+    const names = execFileSync("limactl", ["list", "--format", "{{.Name}}"], { encoding: "utf8" });
+    return names.split(/\r?\n/).includes("SafeKeepBooks");
+  } catch (err) {
+    return false;
+  }
+}
+
 const edition = loadEdition();
+migrateLegacyInstall({ reuseDataDir: legacyLimaInstance() });
 const wizard = createWizardSession({
   channelDir: firstChannelDir(),
   glueDir: firstGlueDir(),
@@ -228,7 +240,7 @@ async function snapshot() {
   }
   if (wizard.session.stage !== "done") {
     phase = "wizard";
-    message = wizard.session.error || message || "SafeKeepBooks installs ERPNext from Frappe's official sources.";
+    message = wizard.session.error || message || `${edition.productName}, built on ERPNext, installs ERPNext from Frappe's official sources.`;
   } else if (runtime.exited() && phase !== "stopped" && phase !== "stopping") {
     phase = "error";
     message = (runtime.launchError && runtime.launchError.trim()) || message || `The backend stopped (exit ${runtime.exitCode}).`;
@@ -471,7 +483,7 @@ function surfaceFailure(kind, reason) {
     console.error(text);
   }
   if (app.isReady()) {
-    dialog.showErrorBox("SafeKeepBooks", text.split("\n")[0]);
+    dialog.showErrorBox(edition.productName, text.split("\n")[0]);
   }
 }
 
@@ -484,7 +496,7 @@ app.whenReady().then(() => {
   app.setAboutPanelOptions({
     applicationName: edition.productName,
     applicationVersion: versions.erpnext || app.getVersion(),
-    copyright: `Copyright © ${new Date().getFullYear()} ${edition.publisher}. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.`,
+    copyright: `Copyright © ${new Date().getFullYear()} ${edition.publisher}. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. ${edition.productName}, built on ERPNext, is an independent product and is not affiliated with or endorsed by Frappe.`,
   });
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === "notifications" || permission === "clipboard-sanitized-write");
@@ -508,7 +520,7 @@ ipcMain.handle("wizard-mode", (_event, mode) => {
 function suggestedFix(err) {
   const text = String((err && err.message) || err || "");
   if (/user namespace|bubblewrap|apparmor/i.test(text)) {
-    return "Install the SafeKeepBooks .deb. It allows user namespaces only for this app. The AppImage cannot change that without an administrator.";
+    return `Install the ${edition.productName} .deb. It allows user namespaces only for this app. The AppImage cannot change that without an administrator.`;
   }
   if (/digest|sha256/i.test(text)) {
     return "The download was discarded. Start the download again. A mismatch means those bytes were not the official image.";

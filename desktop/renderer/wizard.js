@@ -31,7 +31,8 @@ function el(tag, className, text) {
 function renderWizard(root, model, handlers) {
   root.replaceChildren();
   const screen = model.stage || "welcome";
-  root.appendChild(el("p", "eyebrow", "SafeKeepBooks"));
+  const product = model.productName || "MySecureERP";
+  root.appendChild(el("p", "eyebrow", product));
   if (screen === "welcome") renderWelcome(root, model, handlers);
   else if (screen === "components") renderComponents(root, model, handlers);
   else if (screen === "location") renderLocation(root, model, handlers);
@@ -89,8 +90,9 @@ function rowButtons(handlers, back, nextLabel, onNext) {
 
 function renderWelcome(root, model, handlers) {
   root.appendChild(el("h1", "", "Install the books on this computer"));
-  root.appendChild(el("p", "lede", "SafeKeepBooks is the window. It does not contain ERPNext. The next step downloads ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images, and checks every file before it is unpacked."));
-  root.appendChild(el("p", "fine", "ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe."));
+  const product = model.productName || "MySecureERP";
+  root.appendChild(el("p", "lede", `${product}, built on ERPNext, is the window. It does not contain ERPNext. The next step downloads ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images, and checks every file before it is unpacked.`));
+  root.appendChild(el("p", "fine", `ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. ${product} is an independent product and is not affiliated with or endorsed by Frappe.`));
   root.appendChild(rowButtons(handlers, "", "Continue", () => handlers.stage("components")));
 }
 
@@ -123,7 +125,8 @@ function renderComponents(root, model, handlers) {
 
 function renderLocation(root, model, handlers) {
   root.appendChild(el("h1", "", "Choose where the books are stored"));
-  root.appendChild(el("p", "lede", "The images and the company data stay in this folder. Reinstalling SafeKeepBooks does not delete it. Leave several gigabytes free."));
+  const product = model.productName || "MySecureERP";
+  root.appendChild(el("p", "lede", `The images and the company data stay in this folder. Reinstalling ${product} does not delete it. Leave several gigabytes free.`));
   const label = el("label", "", "Data folder");
   const input = document.createElement("input");
   input.id = "wizard-location";
@@ -187,7 +190,8 @@ function renderVerify(root, model, handlers) {
 
 function renderInstall(root, model, handlers) {
   root.appendChild(el("h1", "", "Install on top of the upstream images"));
-  root.appendChild(el("p", "lede", "The ERPNext, MariaDB and Valkey trees stay as they were downloaded. SafeKeepBooks adds only its own glue: the supervisor, the MariaDB crash-safety settings, and the backup and sync agent."));
+  const product = model.productName || "MySecureERP";
+  root.appendChild(el("p", "lede", `The ERPNext, MariaDB and Valkey trees stay as they were downloaded. ${product} adds only its own glue: the supervisor, the MariaDB crash-safety settings, and the backup and sync agent.`));
   if (model.frappeVersion) {
     root.appendChild(el("p", "fine", `Frappe ${model.frappeVersion} was read from the verified ERPNext image.`));
   }
@@ -256,10 +260,11 @@ function renderRecovery(root, model, handlers) {
   root.appendChild(el("p", "fine", "If you lose the phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it."));
 }
 
-function renderDone(root) {
+function renderDone(root, model) {
+  const product = (model && model.productName) || "MySecureERP";
   root.appendChild(el("h1", "", "The books are on this computer"));
-  root.appendChild(el("p", "lede", "SafeKeepBooks installed ERPNext from Frappe's official sources. The status line shows the last backup, cloud sync, and whether the recovery key is confirmed."));
-  root.appendChild(el("p", "fine", "ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe."));
+  root.appendChild(el("p", "lede", `${product}, built on ERPNext, installed ERPNext from Frappe's official sources. The status line shows the last backup, cloud sync, and whether the recovery key is confirmed.`));
+  root.appendChild(el("p", "fine", `ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. ${product} is an independent product and is not affiliated with or endorsed by Frappe.`));
 }
 
 const SHOTS = {
@@ -274,7 +279,7 @@ const SHOTS = {
       { name: "Valkey", version: "8.1", licence: "BSD-3-Clause", source: "https://github.com/valkey-io/valkey", size: 44129056, registry: "https://registry-1.docker.io", repository: "valkey/valkey", pull: true },
     ],
   },
-  location: { stage: "location", dataDir: "/home/ubuntu/.local/share/safekeepbooks" },
+  location: { stage: "location", dataDir: "/home/ubuntu/.local/share/mysecureerp" },
   download: {
     stage: "download",
     progress: [
@@ -308,7 +313,7 @@ function mountWizardShot() {
   const root = document.getElementById("wizard");
   root.hidden = false;
   renderWizard(root, SHOTS[match[1]], { stage() {}, mode() {}, admin() {}, recovery() {} });
-  document.title = `SafeKeepBooks — ${match[1]}`;
+  document.title = `MySecureERP — ${match[1]}`;
   return true;
 }
 

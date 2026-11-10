@@ -13,17 +13,41 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Distro = "SafeKeepBooks"
-$InstallDir = Join-Path $env:LOCALAPPDATA "SafeKeepBooks"
-$VhdxDir = Join-Path $InstallDir "wsl"
-$ExportDir = Join-Path $InstallDir "backups"
+$Distro = "MySecureERP"
+$InstallDir = Join-Path $env:LOCALAPPDATA "MySecureERP"
 
 function Require-Wsl {
     $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
     if (-not $wsl) {
-        throw "WSL is not installed. Re-run the SafeKeepBooks installer, approve the administrator prompt, and reboot if Windows asks."
+        throw "WSL is not installed. Re-run the MySecureERP installer, approve the administrator prompt, and reboot if Windows asks."
     }
 }
+
+function Get-WslNames {
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @() }
+    try {
+        $raw = & wsl.exe -l -q 2>$null
+    } catch {
+        return @()
+    }
+    if (-not $raw) { return @() }
+    return @($raw | ForEach-Object { $_.Trim().Trim([char]0) } | Where-Object { $_ })
+}
+
+# An existing SafeKeepBooks distro already holds the company database.
+# WSL registered that disk, so the new name reuses it instead of importing a second copy.
+$existing = @(Get-WslNames)
+if ($existing -contains "SafeKeepBooks") {
+    $Distro = "SafeKeepBooks"
+    $InstallDir = Join-Path $env:LOCALAPPDATA "SafeKeepBooks"
+} elseif (Test-Path (Join-Path $env:LOCALAPPDATA "SafeKeepBooks")) {
+    $legacy = Join-Path $env:LOCALAPPDATA "SafeKeepBooks"
+    if (-not (Test-Path $InstallDir)) {
+        Move-Item -LiteralPath $legacy -Destination $InstallDir
+    }
+}
+$VhdxDir = Join-Path $InstallDir "wsl"
+$ExportDir = Join-Path $InstallDir "backups"
 
 function Ensure-Distro([string]$Tar) {
     Require-Wsl

@@ -47,7 +47,7 @@ elif [[ -z "$BWRAP" ]]; then
   BWRAP="$(command -v bwrap || true)"
 fi
 if [[ -z "$BWRAP" ]]; then
-  echo "bubblewrap (bwrap) is required. Install the bubblewrap package, or use the SafeKeepBooks .deb which depends on it." >&2
+  echo "bubblewrap (bwrap) is required. Install the bubblewrap package, or use the MySecureERP .deb which depends on it." >&2
   exit 1
 fi
 BWRAP="$(readlink -f "$BWRAP")"
@@ -76,19 +76,19 @@ bubblewrap could not create a user namespace ($BWRAP).
 Ubuntu 24.04 and later refuse that for programs without an AppArmor profile.
 
 The .deb is the simplest fix. It allows user namespaces only for
-/opt/SafeKeepBooks/safekeepbooks and /opt/SafeKeepBooks/bwrap.
+/opt/MySecureERP/mysecureerp and /opt/MySecureERP/bwrap.
 
 To allow this AppImage's private bubblewrap instead, an administrator can write
-/etc/apparmor.d/safekeepbooks-bwrap containing:
+/etc/apparmor.d/mysecureerp-bwrap containing:
 
 abi <abi/4.0>,
 include <tunables/global>
 
-profile safekeepbooks-bwrap $PRIVATE flags=(unconfined) {
+profile mysecureerp-bwrap $PRIVATE flags=(unconfined) {
   userns,
 }
 
-and then run: sudo apparmor_parser -r /etc/apparmor.d/safekeepbooks-bwrap
+and then run: sudo apparmor_parser -r /etc/apparmor.d/mysecureerp-bwrap
 EOF
     exit 1
   fi
@@ -108,12 +108,12 @@ if [[ -r /etc/resolv.conf ]]; then
 else
   printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
 fi
-printf '127.0.0.1 localhost safekeepbooks\n::1 localhost\n' > "$DATA/hosts"
+printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
 
 enter() {
   exec "$BWRAP" \
     --unshare-user --uid 1000 --gid 0 \
-    --unshare-uts --hostname safekeepbooks \
+    --unshare-uts --hostname mysecureerp \
     --unshare-pid --unshare-ipc \
     --die-with-parent \
     --bind "$ROOTFS" / \

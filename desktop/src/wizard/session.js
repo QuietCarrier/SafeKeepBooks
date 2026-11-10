@@ -1,16 +1,16 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { loadChannel, linuxPlatform, rowsFor, pullsFor } = require("../channel");
 const { pullAndUnpack } = require("../oci/pull");
 const { applyGlue } = require("../setup/apply-glue");
 const { updateErpnext } = require("../setup/update");
 const installerLog = require("../installer-log");
+const paths = require("../paths");
 
 function rememberDataDir(dataDir) {
-  const file = path.join(os.homedir(), ".config", "safekeepbooks", "install.json");
+  const file = paths.installJsonFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ dataDir }, null, 2) + "\n");
 }
@@ -76,7 +76,7 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
       dataDir: session.dataDir,
       error: session.error,
       warning: session.mode === "latest"
-        ? "Latest upstream stable is not the digest SafeKeepBooks has tested. Check the source URLs before continuing."
+        ? "Latest upstream stable is not the digest MySecureERP has tested. Check the source URLs before continuing."
         : "",
       rows: rowsFor(loaded, platform, session.mode),
       progress: session.progress,
@@ -216,14 +216,14 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
     }
     session.stage = "verify";
     session.logOpen = true;
-    note("Every image digest matches. Ready to install the SafeKeepBooks glue on top of the unpacked images.");
+    note("Every image digest matches. Ready to install the MySecureERP glue on top of the unpacked images.");
     touch();
     return view();
   }
 
   function install() {
     session.logOpen = true;
-    note("Installing SafeKeepBooks glue onto the unpacked ERPNext image. The upstream trees are not modified.");
+    note("Installing MySecureERP glue onto the unpacked ERPNext image. The upstream trees are not modified.");
     const root = path.join(session.dataDir, "runtime", "erpnext");
     session.frappeVersion = frappeVersion(root);
     const loaded = channel();

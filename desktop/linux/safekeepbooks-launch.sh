@@ -6,7 +6,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-BIN="$HERE/safekeepbooks.bin"
+BIN="$HERE/mysecureerp.bin"
 
 userns_works() {
   unshare --user --map-root-user true >/dev/null 2>&1

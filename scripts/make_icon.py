@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the SafeKeepBooks mark: a navy ledger with a copper spine. No wordmark."""
+"""Draw the MySecureERP mark: a navy ledger with a copper spine. No wordmark."""
 
 from __future__ import annotations
 

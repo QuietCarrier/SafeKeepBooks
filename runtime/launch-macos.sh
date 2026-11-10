@@ -20,13 +20,16 @@ done
 
 LIMA="${LOGICETHOS_LIMA:-$(command -v limactl || true)}"
 if [[ -z "$LIMA" ]]; then
-  echo "limactl is not on PATH. The SafeKeepBooks macOS app bundles it; a source checkout needs Lima installed." >&2
+  echo "limactl is not on PATH. The MySecureERP macOS app bundles it; a source checkout needs Lima installed." >&2
   exit 1
 fi
 
-NAME="SafeKeepBooks"
+NAME="MySecureERP"
+if "$LIMA" list --format '{{.Name}}' | grep -qx "SafeKeepBooks"; then
+  NAME="SafeKeepBooks"
+fi
 TEMPLATE="$(cd "$(dirname "$0")" && pwd)/lima.yaml.template"
-WORK="${DATA:-$HOME/Library/Application Support/SafeKeepBooks}"
+WORK="${DATA:-$HOME/Library/Application Support/MySecureERP}"
 mkdir -p "$WORK"
 INSTANCE_YAML="$WORK/lima.yaml"
 sed "s#__ROOTFS_TAR__#${ROOTFS_TAR}#g" "$TEMPLATE" > "$INSTANCE_YAML"

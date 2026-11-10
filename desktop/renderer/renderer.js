@@ -77,7 +77,12 @@ function compactAge(iso) {
 
 function apply(snap) {
   lastSnap = snap;
-  document.title = snap.productName || "SafeKeepBooks";
+  const product = snap.productName || "MySecureERP";
+  document.title = product;
+  const kicker = document.getElementById("progress-kicker");
+  if (kicker) kicker.textContent = product;
+  const backupEyebrow = document.querySelector("#backup-dialog .eyebrow");
+  if (backupEyebrow) backupEyebrow.textContent = product;
   const backup = snap.backup || {};
   const cloud = snap.cloud || {};
   const recovery = snap.recovery || {};
@@ -133,6 +138,7 @@ function apply(snap) {
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {
     lastWizard = snap.wizard || lastWizard;
+    if (lastWizard) lastWizard.productName = product;
     wizard.hidden = false;
     window.safekeepbooksWizard.renderWizard(wizard, lastWizard, wizardHandlers);
     show(welcome, false);
@@ -536,6 +542,7 @@ let lastWizard = { stage: "welcome", log: [], logOpen: false };
 
 function showWizard(model) {
   lastWizard = model || lastWizard;
+  if (lastSnap && lastSnap.productName) lastWizard.productName = lastSnap.productName;
   const wizard = document.getElementById("wizard");
   wizard.hidden = false;
   window.safekeepbooksWizard.renderWizard(wizard, lastWizard, wizardHandlers);

@@ -30,7 +30,7 @@ function writeExecutable(file, text) {
 }
 
 /**
- * Copy SafeKeepBooks glue onto an unpacked ERPNext root. The upstream trees
+ * Copy MySecureERP glue onto an unpacked ERPNext root. The upstream trees
  * stay addressable at /opt/upstream and are not rewritten.
  */
 function applyGlue({ erpnextRoot, mariadbRoot, valkeyRoot, glueDir, editionFile, versionText }) {
@@ -59,7 +59,7 @@ exec /opt/logicethos/upstream-exec.sh /opt/upstream/${image} ${binary} "$@"
 `);
   }
   fs.writeFileSync(path.join(dest, "framework.json"), JSON.stringify({
-    glue: "SafeKeepBooks",
+    glue: "MySecureERP",
     upstream: {
       erpnext: "this root, unpacked from the official image and not otherwise modified",
       mariadb: "/opt/upstream/mariadb",

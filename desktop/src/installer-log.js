@@ -1,12 +1,12 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const paths = require("./paths");
 
 function logDir() {
-  const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-  return path.join(base, "SafeKeepBooks", "logs");
+  const base = process.platform === "linux" ? paths.productConfigDir() : paths.defaultDataDir();
+  return path.join(base, "logs");
 }
 
 function logFile() {

@@ -24,6 +24,18 @@ function run(args) {
   });
 }
 
+function distroName() {
+  if (distroName.cached) return Promise.resolve(distroName.cached);
+  return run(["-Command", "[Console]::OutputEncoding = [Text.Encoding]::Unicode; (wsl.exe -l -q) -join \"`n\""]).then((text) => {
+    const names = text.replace(/\u0000/g, "").split(/\r?\n/).map((line) => line.trim());
+    distroName.cached = names.includes("SafeKeepBooks") ? "SafeKeepBooks" : "MySecureERP";
+    return distroName.cached;
+  }).catch(() => {
+    distroName.cached = "MySecureERP";
+    return distroName.cached;
+  });
+}
+
 class WindowsRuntime {
   constructor({ launchScript, rootfsTar, siteName }) {
     this.launchScript = launchScript;
@@ -59,10 +71,10 @@ class WindowsRuntime {
   }
 
   setup(request) {
-    return new Promise((resolve, reject) => {
+    return distroName().then((distro) => new Promise((resolve, reject) => {
       const child = spawn(
         "wsl.exe",
-        ["-d", "SafeKeepBooks", "-u", "frappe", "--", "/bin/bash", "-lc", "umask 077; cat > /data/setup-request.json"],
+        ["-d", distro, "-u", "frappe", "--", "/bin/bash", "-lc", "umask 077; cat > /data/setup-request.json"],
         { stdio: ["pipe", "pipe", "pipe"] }
       );
       let output = "";
@@ -78,7 +90,7 @@ class WindowsRuntime {
         }
         run(["-File", this.launchScript, "exec", "-RootfsTar", this.rootfsTar, "setup"]).then(resolve, reject);
       });
-    });
+    }));
   }
 
   backup() {
@@ -87,7 +99,8 @@ class WindowsRuntime {
 
   async _cat(file) {
     try {
-      const text = await run(["-Command", `wsl.exe -d SafeKeepBooks -u frappe -- /bin/cat ${file}`]);
+      const distro = await distroName();
+      const text = await run(["-Command", `wsl.exe -d ${distro} -u frappe -- /bin/cat ${file}`]);
       return text ? JSON.parse(text) : {};
     } catch (err) {
       return {};
@@ -105,9 +118,10 @@ class WindowsRuntime {
   }
   async siteReady() {
     try {
+      const distro = await distroName();
       await run([
         "-Command",
-        `wsl.exe -d SafeKeepBooks -u frappe -- /bin/test -f /data/sites/${this.siteName}/site_config.json`,
+        `wsl.exe -d ${distro} -u frappe -- /bin/test -f /data/sites/${this.siteName}/site_config.json`,
       ]);
       return true;
     } catch (err) {

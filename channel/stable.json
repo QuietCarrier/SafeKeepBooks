@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "channel": "stable",
-  "product": "SafeKeepBooks",
+  "product": "MySecureERP",
   "published": "2026-11-10T17:20:00Z",
-  "notes": "SafeKeepBooks installs only these digests unless the customer chooses the advanced latest-upstream option. Frappe is not a second download: it is the framework inside the official ERPNext image.",
+  "notes": "MySecureERP, built on ERPNext, installs only these digests unless the customer chooses the advanced latest-upstream option. Frappe is not a second download: it is the framework inside the official ERPNext image.",
   "components": [
     {
       "id": "erpnext",

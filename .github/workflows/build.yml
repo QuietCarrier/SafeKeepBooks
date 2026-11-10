@@ -122,11 +122,13 @@ jobs:
 
           On Ubuntu or Debian, the `.deb` is the simplest option. Install it with apt; that also installs `bubblewrap`, and the package loads an AppArmor profile so the sandbox and bubblewrap work on Ubuntu 24.04 and later.
 
-          `SafeKeepBooks-<version>-x86_64.AppImage` is the other Linux download. It runs on a stock Ubuntu without `libfuse2`. If Ubuntu is blocking user namespaces, the AppImage opens with a notice and tells you how to allow bubblewrap. The `.deb` does that for you.
+          `MySecureERP-<version>-x86_64.AppImage` is the other Linux download. It runs on a stock Ubuntu without `libfuse2`. If Ubuntu is blocking user namespaces, the AppImage opens with a notice and tells you how to allow bubblewrap. The `.deb` does that for you.
 
-          The app is the window only. It does not contain ERPNext. On first launch, SafeKeepBooks installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. It shows each source, licence and digest, and it checks every download before unpacking.
+          The app is the window only. It does not contain ERPNext. On first launch, MySecureERP installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. It shows each source, licence and digest, and it checks every download before unpacking.
 
-          Company data stays in `~/.local/share/safekeepbooks`.
+          Company data stays in `~/.local/share/mysecureerp`. The first launch moves a SafeKeepBooks data folder, config folder and install directory to the new names when those new folders are empty, so existing keys and backups are kept. A folder you chose yourself is left where it is.
+
+          The package name is `mysecureerp`. It replaces and conflicts with `safekeepbooks`, so installing this `.deb` removes the older package.
 
           ## Windows and macOS
 
@@ -134,8 +136,8 @@ jobs:
 
           ## Trademarks
 
-          ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
+          MySecureERP, built on ERPNext. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.
           EOF
           gh release create "$tag" release-assets/* \
-            --title "SafeKeepBooks ${tag}" \
+            --title "MySecureERP ${tag}" \
             --notes-file release-notes.md

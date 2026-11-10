@@ -9,7 +9,7 @@ function loadChannel(dir) {
   const sig = Buffer.from(fs.readFileSync(path.join(dir, "stable.sig"), "utf8").trim(), "base64");
   const pub = fs.readFileSync(path.join(dir, "public.pem"));
   if (!crypto.verify(null, body, pub, sig)) {
-    throw new Error("The channel manifest signature is not valid. SafeKeepBooks will not install it.");
+    throw new Error("The channel manifest signature is not valid. MySecureERP will not install it.");
   }
   const channel = JSON.parse(body.toString("utf8"));
   if (channel.schema !== 1 || !Array.isArray(channel.components)) {

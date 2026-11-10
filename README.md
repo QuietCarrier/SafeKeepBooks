@@ -1,14 +1,14 @@
-# SafeKeepBooks
+# MySecureERP
 
-SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.
+MySecureERP, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.
 
-A customer downloads the small SafeKeepBooks app. It does not contain ERPNext. On first launch a setup wizard installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. The customer can see each source URL, licence and download size, and the app checks every file's sha256 before it unpacks it. The app does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis.
+A customer downloads the small MySecureERP app. It does not contain ERPNext. On first launch a setup wizard installs ERPNext from Frappe's official sources, plus the official MariaDB and Valkey images. The customer can see each source URL, licence and download size, and the app checks every file's sha256 before it unpacks it. The app does not ask them to install Docker Desktop, Python, Node, MariaDB or Redis.
 
 A thin status line sits at the top of the window: last backup, cloud sync (Synced, Syncing, Offline, or Not set up), and whether a recovery key is confirmed. A coloured dot is green when the backup is recent, amber when it is overdue or the cloud is offline, and red when a backup has never succeeded or the last one failed. Click the line to open Backup. That dialog holds Back up now, Sync to cloud now, the backup folder, Restore from cloud, recent backups, and the recovery phrase or YubiKey. Backups are `bench backup --with-files`. Cloud copies are encrypted on the laptop before they leave. Logic Ethos cannot read them.
 
 ERPNext and Frappe are GPL-3.0. This repository is GPL-3.0 for the same reason. See `LICENSE` and `NOTICE`.
 
-ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
+ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.
 
 ## Run a build you already have
 
@@ -20,15 +20,17 @@ npm install
 npm start
 ```
 
-Company data is stored in `~/.local/share/safekeepbooks` (or `$XDG_DATA_HOME/safekeepbooks`). Reinstalling or upgrading the app does not delete it. Set `LOGICETHOS_DATA_DIR` to put it somewhere else, and `LOGICETHOS_ROOTFS` if the rootfs is not at `build/rootfs`. The installed program lives in `~/.local/lib/safekeepbooks`.
+Company data is stored in `~/.local/share/mysecureerp` (or `$XDG_DATA_HOME/mysecureerp`). Reinstalling or upgrading the app does not delete it. Set `LOGICETHOS_DATA_DIR` to put it somewhere else, and `LOGICETHOS_ROOTFS` if the rootfs is not at `build/rootfs`. The installed program lives in `~/.local/lib/mysecureerp`.
+
+The first launch of this name looks for a SafeKeepBooks install. `~/.config/SafeKeepBooks`, `~/.local/share/safekeepbooks`, and `~/.local/lib/safekeepbooks` are moved to the MySecureERP paths when the new folders are not already in use, so keys and backups stay with the company. A data folder the customer chose themselves is left where it is. The `.deb` package name is `mysecureerp` and it declares `Replaces` and `Conflicts` for `safekeepbooks`, so apt removes the old package. The GitHub repository stays [QuietCarrier/SafeKeepBooks](https://github.com/QuietCarrier/SafeKeepBooks).
 
 The first window asks for the administrator. The desk then asks for the company and chart of accounts; choose **United Kingdom**. Creating the site takes a few minutes and only happens once.
 
 ## Install on Ubuntu
 
-On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. The package also loads an AppArmor profile so Chromium's sandbox and bubblewrap work on Ubuntu 24.04 and later, where unprivileged user namespaces are restricted. An AppImage is published as well (`SafeKeepBooks-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`. If user namespaces are blocked it opens anyway and explains how to allow the books runtime; the `.deb` is still the simplest way to get the full sandbox.
+On Ubuntu or Debian, the `.deb` is the simplest option. Install that package; apt also installs `bubblewrap`, which the app uses to start the books. The package also loads an AppArmor profile so Chromium's sandbox and bubblewrap work on Ubuntu 24.04 and later, where unprivileged user namespaces are restricted. An AppImage is published as well (`MySecureERP-<version>-x86_64.AppImage`). It runs on a stock Ubuntu without installing `libfuse2`. If user namespaces are blocked it opens anyway and explains how to allow the books runtime; the `.deb` is still the simplest way to get the full sandbox.
 
-The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/safekeepbooks` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
+The first window is the setup wizard. It downloads ERPNext, MariaDB and Valkey from their registries into the data folder (`~/.local/share/mysecureerp` unless you choose another). Company data stays there. Reinstalling the app does not delete it.
 
 Developers can package that same small app with:
 
@@ -36,7 +38,7 @@ Developers can package that same small app with:
 ./scripts/package.sh editions/logic-ethos-uk.json
 ```
 
-`SafeKeepBooks-<version>-amd64.deb` and `SafeKeepBooks-<version>-x86_64.AppImage` are written under `dist/`. The version matches `package.json`, or the `v*` tag when the package is built in GitHub Actions.
+`MySecureERP-<version>-amd64.deb` and `MySecureERP-<version>-x86_64.AppImage` are written under `dist/`. The version matches `package.json`, or the `v*` tag when the package is built in GitHub Actions.
 
 ## Build the runtime
 
@@ -81,9 +83,9 @@ From a machine with the rootfs already built:
 
 | OS | What the script produces | Customer install |
 | --- | --- | --- |
-| Linux | `SafeKeepBooks-<version>-amd64.deb` and `SafeKeepBooks-<version>-x86_64.AppImage` | On Ubuntu or Debian, the `.deb` is the simplest option. It depends on `bubblewrap`. The AppImage runs without `libfuse2`. |
-| Windows | `SafeKeepBooks-<version>-windows-<arch>.exe` (when `package.sh` is run on Windows, or by CI) | Untested preview. One administrator prompt the first time, so WSL2 can be enabled. |
-| macOS | `SafeKeepBooks-<version>-mac-<arch>.dmg` (when run on macOS, or by CI) | Untested preview. macOS 13 or newer. |
+| Linux | `MySecureERP-<version>-amd64.deb` and `MySecureERP-<version>-x86_64.AppImage` | On Ubuntu or Debian, the `.deb` is the simplest option. It depends on `bubblewrap`. The AppImage runs without `libfuse2`. |
+| Windows | `MySecureERP-<version>-windows-<arch>.exe` (when `package.sh` is run on Windows, or by CI) | Untested preview. One administrator prompt the first time, so WSL2 can be enabled. |
+| macOS | `MySecureERP-<version>-mac-<arch>.dmg` (when run on macOS, or by CI) | Untested preview. macOS 13 or newer. |
 
 CI is `.github/workflows/build.yml`. It packages the small app for Linux (AppImage and `.deb`), Windows (NSIS) and macOS (dmg) on **Build desktop** (`workflow_dispatch`) or a `v*` tag. A tag also publishes a GitHub Release. Windows and Mac jobs are untested previews and do not block the Linux release. `.github/workflows/test.yml` runs the unit tests on every push.
 

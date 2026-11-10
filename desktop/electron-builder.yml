@@ -1,7 +1,7 @@
-appId: uk.co.logicethos.safekeepbooks
-productName: SafeKeepBooks
-executableName: safekeepbooks
-copyright: Copyright © Logic Ethos Ltd. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
+appId: uk.co.logicethos.mysecureerp
+productName: MySecureERP
+executableName: mysecureerp
+copyright: Copyright © Logic Ethos Ltd. ERPNext and Frappe are licensed under GPL-3.0. ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP, built on ERPNext, is an independent product and is not affiliated with or endorsed by Frappe.
 directories:
   output: ../dist
   buildResources: assets
@@ -48,14 +48,20 @@ linux:
   category: Office
   maintainer: Logic Ethos Ltd
   synopsis: Accounts, stock and operations for UK businesses
-  description: SafeKeepBooks, built on ERPNext. MariaDB and Redis-compatible Valkey are bundled. No Docker Desktop required.
-  artifactName: SafeKeepBooks-${version}-${arch}.${ext}
+  description: MySecureERP, built on ERPNext. MariaDB and Redis-compatible Valkey are bundled. No Docker Desktop required.
+  artifactName: MySecureERP-${version}-${arch}.${ext}
 # electron-builder 25 rejects depends on linux. It belongs to the deb target.
 # The AppImage is renamed to uname -m (x86_64) after the static runtime is embedded.
 appImage:
-  artifactName: SafeKeepBooks-${version}-${arch}.AppImage
+  artifactName: MySecureERP-${version}-${arch}.AppImage
 deb:
-  artifactName: SafeKeepBooks-${version}-${arch}.deb
+  packageName: mysecureerp
+  artifactName: MySecureERP-${version}-${arch}.deb
+  fpm:
+    - --conflicts
+    - safekeepbooks
+    - --replaces
+    - safekeepbooks
   afterInstall: linux/after-install.tpl
   afterRemove: linux/after-remove.tpl
   depends:
@@ -65,13 +71,13 @@ deb:
 win:
   target:
     - nsis
-  artifactName: SafeKeepBooks-${version}-windows-${arch}.${ext}
+  artifactName: MySecureERP-${version}-windows-${arch}.${ext}
   signAndEditExecutable: false
 mac:
   target:
     - dmg
   category: public.app-category.business
-  artifactName: SafeKeepBooks-${version}-mac-${arch}.${ext}
+  artifactName: MySecureERP-${version}-mac-${arch}.${ext}
   identity: null
 nsis:
   oneClick: true

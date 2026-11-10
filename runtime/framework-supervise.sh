@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start official MariaDB and Valkey images beside the ERPNext root, then the
-# SafeKeepBooks glue inside that root. The three trees stay unmodified.
+# MySecureERP glue inside that root. The three trees stay unmodified.
 set -euo pipefail
 
 DATA="${DATA:?}"
@@ -46,7 +46,7 @@ enter() {
 enter_erp() {
   "$BWRAP" \
     --unshare-user --uid 1000 --gid 0 \
-    --unshare-uts --hostname safekeepbooks \
+    --unshare-uts --hostname mysecureerp \
     --unshare-pid --unshare-ipc \
     --die-with-parent \
     --bind "$ROOTFS" / \
@@ -77,7 +77,7 @@ if [[ -r /etc/resolv.conf ]]; then
 else
   printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
 fi
-printf '127.0.0.1 localhost safekeepbooks\n::1 localhost\n' > "$DATA/hosts"
+printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
 
 # Render passwords and MariaDB/Valkey config with the glue inside ERPNext.
 enter_erp /opt/logicethos/entrypoint.sh render >/dev/null

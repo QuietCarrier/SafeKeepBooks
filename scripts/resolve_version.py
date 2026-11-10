@@ -64,7 +64,7 @@ def fetch_releases(repo: str = "frappe/erpnext") -> list[dict]:
         request = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "safekeepbooks-build",
+                "User-Agent": "mysecureerp-build",
                 "Accept": "application/vnd.github+json",
             },
         )
@@ -91,7 +91,7 @@ def frappe_constraint(pyproject: str) -> str | None:
 
 def fetch_frappe_constraint(tag: str) -> str | None:
     url = f"https://raw.githubusercontent.com/frappe/erpnext/{tag}/pyproject.toml"
-    request = urllib.request.Request(url, headers={"User-Agent": "safekeepbooks-build"})
+    request = urllib.request.Request(url, headers={"User-Agent": "mysecureerp-build"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             text = response.read().decode()
@@ -165,7 +165,7 @@ def build_resolved(edition: dict, tag: str, major: int, source: str, constraint:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Resolve the books application version for a SafeKeepBooks edition")
+    parser = argparse.ArgumentParser(description="Resolve the books application version for a MySecureERP edition")
     parser.add_argument("--edition", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--root", default=".")

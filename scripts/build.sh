@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the SafeKeepBooks desktop runtime from an edition manifest.
+# Build the MySecureERP desktop runtime from an edition manifest.
 # Resolves the latest stable ERPNext tag unless a version is pinned.
 set -euo pipefail
 
@@ -70,7 +70,7 @@ PY
 
 VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["erpnext"])' "$RESOLVED")"
 EDITION_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$EDITION")"
-IMAGE="safekeepbooks:${VER}-${EDITION_ID}"
+IMAGE="mysecureerp:${VER}-${EDITION_ID}"
 BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo "Building $IMAGE"
