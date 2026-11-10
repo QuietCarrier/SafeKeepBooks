@@ -19,6 +19,9 @@ const formError = document.getElementById("form-error");
 const errorCard = document.getElementById("error");
 const errorBody = document.getElementById("error-body");
 const desk = document.getElementById("desk");
+desk.addEventListener("did-fail-load", (event) => {
+  if (event.errorCode === -3) event.preventDefault();
+});
 const recoveryDialog = document.getElementById("recovery-dialog");
 const recoveryTitle = document.getElementById("recovery-title");
 const recoveryWarning = document.getElementById("recovery-warning");
@@ -137,7 +140,15 @@ function apply(snap) {
   }
 
   if (snap.setup && window.mysecureerpSetup) window.mysecureerpSetup.render(snap.setup);
-  if (snap.setup && snap.setup.active) return;
+  if (snap.setup && snap.setup.active) {
+    let current = "";
+    try { current = typeof desk.getURL === "function" ? desk.getURL() : ""; } catch (err) { current = ""; }
+    if (current && current !== "about:blank") {
+      loadedUrl = "";
+      desk.src = "about:blank";
+    }
+    return;
+  }
 
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {
@@ -186,11 +197,12 @@ function apply(snap) {
     progressBody.textContent = snap.backendMessage || "";
   }
 
-  if (snap.phase === "running" && snap.webUrl && loadedUrl !== snap.webUrl + "/login") {
+  const setupBusy = snap.setup && snap.setup.active;
+  if (!setupBusy && snap.phase === "running" && snap.webUrl && loadedUrl !== snap.webUrl + "/login") {
     loadedUrl = snap.webUrl + "/login";
     desk.src = loadedUrl;
   }
-  if (snap.phase !== "running") loadedUrl = snap.phase === lastPhase ? loadedUrl : "";
+  if (snap.phase !== "running" || setupBusy) loadedUrl = snap.phase === lastPhase && !setupBusy ? loadedUrl : "";
   lastPhase = snap.phase;
 }
 

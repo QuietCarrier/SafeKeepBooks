@@ -87,6 +87,8 @@ No MariaDB option turns on data-at-rest encryption. There is no `innodb_encrypt_
 
 The threat we can close without root is a stolen or copied disk while the app is not running. While the app is running, MariaDB and ERPNext have to see plaintext. Encryption at rest does not stop the person sitting at the logged-in laptop. The bubblewrap sandbox is not a boundary against that person.
 
+What the laptop app does today: `secrets/`, `sites/`, `mariadb/` and `backups/` are sealed with the data key when MySecureERP exits, and opened again on the next start before MariaDB launches. The plaintext window is the time the app is intentionally running. Closing the window, quitting, SIGTERM, SIGINT, SIGHUP and a desktop logout all stop the supervisor and then seal. The supervisor is started with `PR_SET_PDEATHSIG`, so if the app is killed outright the database processes die with it. They can still leave plaintext behind, because a kill does not get to run the seal. The next start notices that, writes it in the installer log, seals the leftover files, and only then opens them if the books are actually going to run. A copy taken during that window, or while the app is open, is readable. There is no smaller window that still lets MariaDB run.
+
 ### Proposed approach
 
 Put the whole data directory in one user-space encrypted filesystem, and feed it the unwrapped data key when the app starts.

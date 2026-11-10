@@ -1,0 +1,45 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots } = require("../src/lifecycle");
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "mysecureerp-life-"));
+}
+
+test("an older site with no version-2 slot still needs protection", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "frontend", "site_config.json"), "{}");
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "pending-phrase"), "secret");
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({ slots: [{ type: "device" }] }));
+  assert.equal(booksNeedProtection(dir), true);
+  assert.equal(siteAlreadyCreated(dir), true);
+  assert.deepEqual(realSlots(dir), []);
+});
+
+test("a version-2 passphrase slot is already protected", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "frontend", "site_config.json"), "{}");
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }, { type: "passphrase" }],
+  }));
+  assert.equal(booksNeedProtection(dir), false);
+  assert.equal(realSlots(dir).length, 1);
+});
+
+test("plaintext is a non-empty file that is not already sealed", () => {
+  const dir = tempDir();
+  fs.writeFileSync(path.join(dir, "note.txt.leenc"), "sealed");
+  assert.equal(hasPlaintext(dir), false);
+  fs.writeFileSync(path.join(dir, "note.txt"), "open");
+  assert.equal(hasPlaintext(dir), true);
+});

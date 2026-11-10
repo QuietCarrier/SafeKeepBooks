@@ -52,6 +52,10 @@
       <h1>How should this computer unlock?</h1>
       <p class="lede">This is separate from the login you will use inside the books. Pick at least one way to unwrap the encryption key. You can add more later.</p>
       <div id="security-cards" class="choices"></div>
+      <div id="protect-pin" hidden>
+        <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
+        <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the books login.</p>
+      </div>
       <div id="protect-password" hidden>
         <label>Encryption passphrase <input id="protect-pass" type="password" autocomplete="new-password" minlength="8" /></label>
         <label>Confirm passphrase <input id="protect-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
@@ -214,6 +218,11 @@
         <button id="security-add-pass" type="button">Add a password</button>
         <button id="security-add-key" type="button">Add a security key</button>
         <button id="security-add-phrase" type="button" class="ghost">Create a recovery phrase</button>
+      </div>
+      <div id="security-pin" hidden>
+        <label>Security key PIN <input id="security-pin-value" type="password" autocomplete="off" /></label>
+        <p class="fine">This is the PIN of the key itself. It is not your computer's password.</p>
+        <button id="security-pin-save" type="button">Enrol the key</button>
       </div>
       <div id="security-extra" hidden>
         <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" /></label>

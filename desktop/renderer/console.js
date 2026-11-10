@@ -284,15 +284,8 @@ async function protectContinue() {
       await window.logicethos.securityPassphrase(password);
     }
     if (wantKey) {
-      const probe = await window.logicethos.securityProbe();
-      if (probe.simulated || probe.softAvailable) {
-        await window.logicethos.securitySoftKey("Software security key");
-        document.getElementById("protect-note").textContent = "No hardware key is plugged in. A software authenticator on this machine is standing in, so this run can be tested. A real YubiKey, SoloKey or Nitrokey replaces it from Security settings.";
-      } else {
-        error.hidden = false;
-        error.textContent = probe.message || "Plug in a security key and touch it, or choose a password instead.";
-        return;
-      }
+      const enrolled = await enrollHardwareKey("Security key", "protect-pin", "protect-pin-value");
+      if (!enrolled) return;
     }
     if (wantPhrase) {
       phrasePayload = await window.logicethos.securityPhraseStart();
@@ -394,13 +387,52 @@ document.getElementById("security-pass-save").addEventListener("click", async ()
 });
 document.getElementById("security-add-key").addEventListener("click", async () => {
   try {
-    await window.logicethos.securitySoftKey("Backup key");
-    refreshSlots();
+    const enrolled = await enrollHardwareKey("Security key", "security-pin", "security-pin-value");
+    if (enrolled) {
+      document.getElementById("security-pin").hidden = true;
+      refreshSlots();
+    }
   } catch (err) {
     document.getElementById("security-error").hidden = false;
     document.getElementById("security-error").textContent = err.message || String(err);
   }
 });
+document.getElementById("security-pin-save").addEventListener("click", async () => {
+  document.getElementById("security-add-key").click();
+});
+
+async function enrollHardwareKey(label, boxId, inputId) {
+  const probe = await window.logicethos.securityProbe();
+  if (probe.accessDenied) {
+    throw new Error(probe.message);
+  }
+  const box = document.getElementById(boxId);
+  const pin = box.hidden ? "" : document.getElementById(inputId).value;
+  if (probe.hardware > 0 || !box.hidden) {
+    try {
+      await window.logicethos.securityFido(label, pin);
+      box.hidden = true;
+      return true;
+    } catch (err) {
+      const message = err.message || String(err);
+      if (message.includes("pin-required") || message.includes("pin-invalid")) {
+        box.hidden = false;
+        throw new Error(message.replace(/^pin-(required|invalid):\s*/, ""));
+      }
+      if (message.includes("access-denied")) {
+        throw new Error(message.replace(/^access-denied:\s*/, ""));
+      }
+      if (!(probe.simulated || probe.softAvailable)) throw err;
+    }
+  }
+  if (probe.simulated || probe.softAvailable) {
+    await window.logicethos.securitySoftKey(label);
+    const note = document.getElementById("protect-note");
+    if (note) note.textContent = "No hardware key is plugged in. A software authenticator on this machine is standing in because this run asked for one. A real YubiKey, SoloKey or Nitrokey replaces it from Security settings.";
+    return true;
+  }
+  throw new Error(probe.message || "Plug in a security key and touch it, or choose a password instead.");
+}
 document.getElementById("security-add-phrase").addEventListener("click", () => {
   document.getElementById("setup-screen").hidden = false;
   showScreen("protect");

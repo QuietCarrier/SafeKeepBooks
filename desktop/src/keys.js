@@ -51,6 +51,7 @@ function keys(devRoot, dataDir) {
     enrollPassphrase: (password) => run(devRoot, ["enroll-passphrase", "--dir", dir], JSON.stringify({ password })),
     phraseStart: () => run(devRoot, ["phrase-start", "--dir", dir]),
     phraseConfirm: (answers) => run(devRoot, ["phrase-confirm", "--dir", dir], JSON.stringify({ answers })),
+    enrollFido: (label, pin) => run(devRoot, ["enroll-fido", "--dir", dir, label || "Security key"], JSON.stringify({ pin: pin || "" })),
     enrollSoftFido: (label) => run(devRoot, ["enroll-soft-fido", "--dir", dir, label || "Software security key"]),
     removeSlot: (id, rotate) => run(devRoot, ["remove-slot", "--dir", dir, id].concat(rotate ? ["--rotate"] : [])),
     seal: (folder) => run(devRoot, ["seal", "--dir", dir, folder]),

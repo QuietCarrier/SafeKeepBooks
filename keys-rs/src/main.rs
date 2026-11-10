@@ -1,11 +1,14 @@
 mod crypto;
+mod fido;
 mod keystore;
 
 use crypto::{open_tree, seal_tree};
 use keystore::Dir;
 use std::env;
 use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
+use std::process::Command;
 
 fn main() {
     let mut args = env::args().skip(1);
@@ -54,6 +57,14 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             keys.confirm_phrase(&answers)?;
             Ok(serde_json::to_string(&keys.public_slots()?).unwrap())
         }
+        "pdeathsig" => pdeathsig(rest),
+        "enroll-fido" => {
+            let body = read_stdin()?;
+            let pin = body["pin"].as_str().filter(|pin| !pin.is_empty());
+            let label = rest.first().map(|s| s.as_str()).unwrap_or("Security key");
+            keys.enroll_fido(label, pin)?;
+            Ok(serde_json::json!({"ok": true, "simulated": false, "slots": keys.public_slots()?}).to_string())
+        }
         "enroll-soft-fido" => {
             let label = rest.first().map(|s| s.as_str()).unwrap_or("Software security key");
             if env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() != Some("1") {
@@ -68,13 +79,15 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             Ok(keys.remove_slot(&id, rotate)?.to_string())
         }
         "seal" => {
-            let dek = keys.unlock_device()?;
+            let pin = env::var("MYSECUREERP_FIDO_PIN").ok().filter(|value| !value.is_empty());
+            let dek = keys.unlock_any(pin.as_deref())?;
             let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
             let count = seal_tree(&dek, &target)?;
             Ok(serde_json::json!({"sealed": count, "path": target}).to_string())
         }
         "open" => {
-            let dek = keys.unlock_device()?;
+            let pin = env::var("MYSECUREERP_FIDO_PIN").ok().filter(|value| !value.is_empty());
+            let dek = keys.unlock_any(pin.as_deref())?;
             let target = rest.first().map(PathBuf::from).unwrap_or_else(|| dir.join("backups"));
             let count = open_tree(&dek, &target)?;
             Ok(serde_json::json!({"opened": count, "path": target}).to_string())
@@ -82,6 +95,20 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
         "help" => Ok("mysecureerp-keys probe|slots|enroll-passphrase|phrase-start|phrase-confirm|enroll-soft-fido|remove-slot|seal|open".into()),
         other => Err(format!("Unknown command {other}")),
     }
+}
+
+fn pdeathsig(rest: &[String]) -> Result<String, String> {
+    let Some(program) = rest.first() else {
+        return Err("pdeathsig needs a program to run".into());
+    };
+    unsafe {
+        libc::prctl(1, libc::SIGTERM, 0, 0, 0);
+        if libc::getppid() == 1 {
+            std::process::exit(1);
+        }
+    }
+    let error = Command::new(program).args(&rest[1..]).exec();
+    Err(format!("Could not start {program}: {error}"))
 }
 
 fn read_stdin() -> Result<serde_json::Value, String> {

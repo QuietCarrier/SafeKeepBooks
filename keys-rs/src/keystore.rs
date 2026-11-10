@@ -78,7 +78,14 @@ impl Dir {
             return Ok(Store { version: 2, slots: Vec::new() });
         }
         let text = fs::read_to_string(&path).map_err(|err| err.to_string())?;
-        serde_json::from_str(&text).map_err(|err| err.to_string())
+        let value: serde_json::Value = match serde_json::from_str(&text) {
+            Ok(value) => value,
+            Err(_) => return Ok(Store { version: 2, slots: Vec::new() }),
+        };
+        if value.get("version").and_then(|item| item.as_u64()) != Some(2) {
+            return Ok(Store { version: 2, slots: Vec::new() });
+        }
+        serde_json::from_value(value).map_err(|err| err.to_string())
     }
 
     pub fn save(&self, store: &Store) -> Result<(), String> {
@@ -124,9 +131,31 @@ impl Dir {
             });
             self.save(&store)?;
         }
-        fs::write(self.dek_cache(), &dek).map_err(|err| err.to_string())?;
-        let _ = fs::set_permissions(&self.dek_cache(), mode_600());
+        let _ = fs::remove_file(self.dek_cache());
         Ok(dek)
+    }
+
+    pub fn unlock_any(&self, pin: Option<&str>) -> Result<Vec<u8>, String> {
+        if let Ok(dek) = self.unlock_device() {
+            return Ok(dek);
+        }
+        let store = self.load()?;
+        let mut last = "This computer has no saved unlock. Plug in a security key that was enrolled here.".to_string();
+        for slot in store.slots.iter().filter(|slot| slot.kind == "fido" && !slot.soft.unwrap_or(false)) {
+            let cred = hex::decode(slot.credential_id.clone().unwrap_or_default()).unwrap_or_default();
+            let salt = hex::decode(slot.salt.clone().unwrap_or_default()).unwrap_or_default();
+            if cred.is_empty() || salt.is_empty() {
+                continue;
+            }
+            match crate::fido::hmac_for(&cred, &salt, pin) {
+                Ok(output) => match crypto::unwrap_key(&slot.wrap, &output) {
+                    Ok(dek) => return Ok(dek),
+                    Err(err) => last = err,
+                },
+                Err(err) => last = err.to_string(),
+            }
+        }
+        Err(last)
     }
 
     pub fn unlock_device(&self) -> Result<Vec<u8>, String> {
@@ -279,13 +308,39 @@ impl Dir {
     }
 
     pub fn probe(&self) -> serde_json::Value {
-        let soft = self.soft_path().exists();
-        serde_json::Value::Object(serde_json::Map::from_iter([
-            ("hardware".into(), serde_json::json!(0)),
-            ("message".into(), serde_json::json!("No security key is plugged in. Plug in a FIDO2 key (YubiKey, SoloKey, Nitrokey, or similar) and touch it.")),
-            ("softAvailable".into(), serde_json::json!(std::env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() == Some("1") || soft)),
-            ("simulated".into(), serde_json::json!(std::env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() == Some("1"))),
-        ]))
+        let soft = std::env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() == Some("1");
+        let hardware = crate::fido::probe().unwrap_or_else(|err| serde_json::json!({
+            "hardware": 0,
+            "message": err.message,
+            "accessDenied": err.code == "access-denied",
+        }));
+        let mut value = hardware;
+        if let Some(obj) = value.as_object_mut() {
+            obj.insert("softAvailable".into(), serde_json::json!(soft));
+            obj.insert("simulated".into(), serde_json::json!(soft && obj.get("hardware").and_then(|n| n.as_u64()).unwrap_or(0) == 0));
+        }
+        value
+    }
+
+    pub fn enroll_fido(&self, label: &str, pin: Option<&str>) -> Result<(), String> {
+        let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
+        let dek = self.ensure_dek()?;
+        let wrap = crypto::wrap_key(&dek, &enrolled.output)?;
+        let slot = Slot {
+            id: new_id(),
+            kind: "fido".into(),
+            name: if label.is_empty() { "Security key".into() } else { label.into() },
+            created: now(),
+            kdf: None,
+            salt: Some(hex::encode(enrolled.salt)),
+            credential_id: Some(hex::encode(enrolled.credential_id)),
+            soft: Some(false),
+            wrap,
+        };
+        let mut store = self.load()?;
+        store.slots.push(slot);
+        self.save(&store)?;
+        Ok(())
     }
 
     pub fn public_slots(&self) -> Result<Vec<serde_json::Value>, String> {
@@ -326,7 +381,7 @@ impl Dir {
                 }
             }
             store.slots = kept;
-            fs::write(self.dek_cache(), &new_dek).map_err(|err| err.to_string())?;
+            let _ = fs::remove_file(self.dek_cache());
             rotated = true;
         }
         self.save(&store)?;

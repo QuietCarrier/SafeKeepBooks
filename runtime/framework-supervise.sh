@@ -12,14 +12,24 @@ VALKEY_ROOT="$IMAGE_DIR/valkey"
 CMD="${CMD:-daemon}"
 
 PIDS=()
+mkdir -p "$DATA/run"
+echo $$ > "$DATA/run/supervisor.pid"
 cleanup() {
+  local status=$?
+  trap - EXIT TERM INT HUP
   local pid
   for pid in "${PIDS[@]:-}"; do
-    kill "$pid" 2>/dev/null || true
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  sleep 1
+  for pid in "${PIDS[@]:-}"; do
+    kill -KILL "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
+  rm -f "$DATA/run/supervisor.pid"
+  exit "$status"
 }
-trap cleanup EXIT TERM INT
+trap cleanup EXIT TERM INT HUP
 
 enter() {
   local root="$1"

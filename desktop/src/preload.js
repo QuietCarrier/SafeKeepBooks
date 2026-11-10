@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("logicethos", {
   securityPassphrase: (password) => ipcRenderer.invoke("security-passphrase", password),
   securityPhraseStart: () => ipcRenderer.invoke("security-phrase-start"),
   securityPhraseConfirm: (answers) => ipcRenderer.invoke("security-phrase-confirm", answers),
+  securityFido: (label, pin) => ipcRenderer.invoke("security-fido", { label, pin }),
   securitySoftKey: (label) => ipcRenderer.invoke("security-soft-key", label),
   securityRemove: (body) => ipcRenderer.invoke("security-remove", body),
   securitySeal: (folder) => ipcRenderer.invoke("security-seal", folder),

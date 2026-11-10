@@ -11,11 +11,17 @@ path = "src/main.rs"
 
 [dependencies]
 base64ct = "=1.6.0"
+aes = "=0.8.4"
 aes-gcm = "=0.10.3"
 argon2 = "=0.5.3"
 bip39 = "=2.1.0"
+cbc = { version = "=0.1.2", features = ["alloc"] }
+ciborium = "=0.2.2"
 hex = "=0.4.3"
 hmac = "=0.12.1"
+libc = "=0.2.169"
+zeroize = "=1.8.1"
+p256 = { version = "=0.13.2", default-features = false, features = ["arithmetic", "ecdsa", "ecdh", "pkcs8"] }
 rand = "=0.8.5"
 serde = { version = "=1.0.217", features = ["derive"] }
 serde_json = "=1.0.134"

@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard, powerMonitor } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -12,6 +12,14 @@ const { createWizardSession, updateInstalledErpnext } = require("./wizard/sessio
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
+const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated } = require("./lifecycle");
+
+const originalConsoleError = console.error;
+console.error = (...args) => {
+  const text = args.map((item) => (item && item.stack) || String(item)).join(" ");
+  if (text.includes("GUEST_VIEW_MANAGER_CALL") && text.includes("ERR_ABORTED")) return;
+  originalConsoleError.apply(console, args);
+};
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
 
@@ -130,7 +138,11 @@ const runtime = createRuntime({
   resourcesPath: process.resourcesPath || "",
   devRoot: DEV_ROOT,
 });
-if (runtime.available()) wizard.session.stage = "done";
+if (runtime.available() && !booksNeedProtection(runtime.dataDir)) wizard.session.stage = "done";
+if (booksNeedProtection(runtime.dataDir)) {
+  wizard.session.stage = "protect";
+  wizard.session.screen = "protect";
+}
 if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
 let mainWindow = null;
 let quitting = false;
@@ -474,6 +486,9 @@ function guardNavigation(contents) {
     shell.openExternal(url);
     return { action: "deny" };
   });
+  contents.on("did-fail-load", (_event, code) => {
+    if (code === -3) return;
+  });
   contents.on("will-navigate", (event, url) => {
     const allowed = portsOrigin();
     if (!allowed) return;
@@ -511,7 +526,7 @@ function surfaceFailure(kind, reason) {
 process.on("unhandledRejection", (reason) => surfaceFailure("Unhandled rejection", reason));
 process.on("uncaughtException", (err) => surfaceFailure("Uncaught exception", err));
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName(edition.productName);
   const versions = versionLine();
   app.setAboutPanelOptions({
@@ -527,17 +542,42 @@ app.whenReady().then(() => {
   });
   buildMenu();
   logEnvironment();
-  if (wizard.session.stage !== "done") {
+  wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
+  const stale = reapStale(runtime.dataDir);
+  if (stale.length) wizard.note(`Stopped ${stale.length} leftover books process${stale.length === 1 ? "" : "es"} from an earlier run.`);
+  fs.rmSync(path.join(runtime.dataDir, "keys", "dek.open"), { force: true });
+  if (realSlots(runtime.dataDir).length && !realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
+    for (const name of ["pending-phrase", "pending-quiz"]) {
+      const file = path.join(runtime.dataDir, "keys", name);
+      if (fs.existsSync(file)) {
+        fs.rmSync(file, { force: true });
+        wizard.note("Removed an unfinished recovery phrase left by an earlier version.");
+      }
+    }
+  }
+  if (fs.existsSync(path.join(runtime.dataDir, "keys", "device.key"))) {
+    const leftOpen = ["secrets", "sites", "mariadb", "backups"].filter((name) => hasPlaintext(path.join(runtime.dataDir, name)));
+    if (leftOpen.length) {
+      wizard.note(`The books were left unencrypted after a crash or a kill (${leftOpen.join(", ")}). Sealing them before continuing.`);
+      await sealBooks();
+    }
+  }
+  if (booksNeedProtection(runtime.dataDir)) {
+    wizard.session.stage = "protect";
+    wizard.session.screen = "protect";
+    wizard.session.step = "setup";
+    wizard.note("This data folder already has books, and they are not encrypted yet. Choose how to protect them. The database stays stopped until that is done.");
+  } else if (wizard.session.stage !== "done") {
     wizard.session.screen = "welcome";
     wizard.session.step = "download";
-    wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
     wizard.note("Ready. Waiting for Continue. No admin rights needed.");
   }
   createWindow();
   explainUsernsRestriction();
-  if (runtime.available()) {
+  if (runtime.available() && wizard.session.stage === "done") {
     openBooks().finally(() => runtime.start());
   }
+  powerMonitor.on("shutdown", () => shutdown("logout"));
   startCloudAgent();
   setInterval(broadcast, 1000);
 });
@@ -624,14 +664,16 @@ function logEnvironment() {
   } catch (err) {
     wizard.note(`bubblewrap: could not create a user namespace. ${suggestedFix(err)}`);
   }
+  let instances = "";
+  try { instances = fs.readFileSync("/proc/sys/fs/inotify/max_user_instances", "utf8").trim(); } catch (err) { instances = ""; }
   const probe = path.join(os.tmpdir(), `mysecureerp-inotify-${process.pid}`);
   try {
     fs.writeFileSync(probe, "x");
     const watcher = fs.watch(probe);
     watcher.close();
-    wizard.note("inotify: this process can watch files. Chromium may still print 'inotify_init() failed: Too many open files (24)'. That is its own file watcher running out of handles. It does not drop keystrokes or clicks.");
+    wizard.note(`File watching is available. If Chromium prints "inotify_init() failed: Too many open files (24)", that is the kernel inotify instance limit (fs.inotify.max_user_instances is ${instances || "set by the system"}), which fills up when many apps are open. The 24 is the error number, not a count of files. It is not a fault in MySecureERP and it does not block setup.`);
   } catch (err) {
-    wizard.note(`inotify: fs.watch failed (${err.code || ""} ${err.message}). Install continues. The Chromium inotify warning is not the click handler.`);
+    wizard.note(`File watching is busy because the kernel inotify instance limit is exhausted (fs.inotify.max_user_instances is ${instances || "set by the system"}, ${err.code || err.message}). That is normal on a machine running many apps. It is not a fault in MySecureERP, and setup continues.`);
   } finally {
     fs.rmSync(probe, { force: true });
   }
@@ -749,9 +791,19 @@ ipcMain.handle("setup-phrase", async (_event, body) => {
 });
 
 ipcMain.handle("setup-protected", async () => {
-  wizard.session.screen = "login";
+  for (const name of ["pending-phrase", "pending-quiz"]) {
+    const file = path.join(runtime.dataDir, "keys", name);
+    if (fs.existsSync(file) && !realSlots(runtime.dataDir).some((slot) => slot.type === "phrase")) {
+      fs.rmSync(file, { force: true });
+      wizard.note("Removed an unfinished recovery phrase left by an earlier version.");
+    }
+  }
+  const existing = siteAlreadyCreated(runtime.dataDir);
+  wizard.session.screen = existing ? "done" : "login";
   wizard.session.step = "setup";
-  wizard.note("Encryption is set. Next is the login you use inside the books. It is not the encryption passphrase.");
+  wizard.note(existing
+    ? "These books already exist. They will be encrypted whenever MySecureERP is closed. Opening them."
+    : "Encryption is set. Next is the login you use inside the books. It is not the encryption passphrase.");
   try {
     const folder = path.join(runtime.dataDir, "backups");
     fs.mkdirSync(folder, { recursive: true });
@@ -761,6 +813,12 @@ ipcMain.handle("setup-protected", async () => {
     wizard.note("Local backups are encrypted on disk with your data key.");
   } catch (err) {
     wizard.note(`Backups were not sealed yet: ${err.message}`);
+  }
+  if (existing) {
+    wizard.session.stage = "done";
+    wizard.session.screen = "done";
+    await openBooks();
+    if (!runtime.proc || runtime.exited()) runtime.start();
   }
   return snapshot();
 });
@@ -911,6 +969,7 @@ ipcMain.handle("security-slots", () => keyTool().slots());
 ipcMain.handle("security-passphrase", (_event, password) => keyTool().enrollPassphrase(password));
 ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
 ipcMain.handle("security-phrase-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
+ipcMain.handle("security-fido", (_event, body) => keyTool().enrollFido(body && body.label, body && body.pin));
 ipcMain.handle("security-soft-key", (_event, label) => keyTool().enrollSoftFido(label));
 ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));
 ipcMain.handle("security-seal", async (_event, folder) => {
@@ -953,12 +1012,30 @@ ipcMain.on("menu-backup", () => {
   runBackup().then(broadcast);
 });
 
+function shutdown(reason) {
+  if (quitting) return;
+  quitting = true;
+  try {
+    wizard.note(`Closing (${reason}). The database is stopped, then the books are encrypted.`);
+  } catch (err) { /* the log is best-effort while exiting */ }
+  stopCloudAgent();
+  Promise.resolve()
+    .then(() => runtime.stop())
+    .then(() => sealBooks())
+    .catch((err) => {
+      try { wizard.note(`The books could not be sealed on exit: ${err.message || err}`); } catch (again) { /* ignore */ }
+    })
+    .finally(() => app.exit(0));
+}
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(signal, () => shutdown(signal));
+}
+
 app.on("before-quit", (event) => {
   if (quitting) return;
   event.preventDefault();
-  quitting = true;
-  stopCloudAgent();
-  runtime.stop().then(() => sealBooks()).finally(() => app.quit());
+  shutdown("window");
 });
 
 app.on("window-all-closed", () => {
