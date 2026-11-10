@@ -182,6 +182,28 @@ function keyTool() {
   return keys(DEV_ROOT, runtime.dataDir || wizard.session.dataDir);
 }
 
+const SEALED_TREES = ["secrets", "sites", "mariadb", "backups"];
+
+async function openBooks() {
+  if (!runtime.dataDir) return;
+  const tool = keyTool();
+  for (const name of SEALED_TREES) {
+    const folder = path.join(runtime.dataDir, name);
+    if (!fs.existsSync(folder)) continue;
+    await tool.open(folder).catch(() => {});
+  }
+}
+
+async function sealBooks() {
+  if (!runtime.dataDir) return;
+  const tool = keyTool();
+  for (const name of SEALED_TREES) {
+    const folder = path.join(runtime.dataDir, name);
+    if (!fs.existsSync(folder)) continue;
+    await tool.seal(folder).catch(() => {});
+  }
+}
+
 function stopCloudAgent() {
   if (cloudAgent && cloudAgent.exitCode === null) cloudAgent.kill("SIGTERM");
   cloudAgent = null;
@@ -513,7 +535,9 @@ app.whenReady().then(() => {
   }
   createWindow();
   explainUsernsRestriction();
-  if (runtime.available()) runtime.start();
+  if (runtime.available()) {
+    openBooks().finally(() => runtime.start());
+  }
   startCloudAgent();
   setInterval(broadcast, 1000);
 });
@@ -684,7 +708,10 @@ ipcMain.handle("setup-login", async (_event, form) => {
     wizard.session.screen = "progress";
     wizard.session.step = "setup";
     wizard.note(`Creating the books login for ${email}. This password stays on this computer.`);
-    if (!runtime.proc || runtime.exited()) runtime.start();
+    if (!runtime.proc || runtime.exited()) {
+      await openBooks();
+      runtime.start();
+    }
     broadcast();
     await runtime.setup({ fullName, email, password });
     wizard.note("The books login was created on this computer.");
@@ -931,8 +958,7 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   quitting = true;
   stopCloudAgent();
-  const seal = runtime.dataDir ? keyTool().seal(path.join(runtime.dataDir, "backups")).catch(() => {}) : Promise.resolve();
-  runtime.stop().then(() => seal).finally(() => app.quit());
+  runtime.stop().then(() => sealBooks()).finally(() => app.quit());
 });
 
 app.on("window-all-closed", () => {
