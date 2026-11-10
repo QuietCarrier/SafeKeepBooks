@@ -1,0 +1,66 @@
+{
+  "id": "example-custom",
+  "productName": "Harbour Workshops",
+  "publisher": "Harbour Workshops Ltd",
+  "appId": "uk.co.harbourworkshops.books",
+  "tagline": "Workshop jobs, stock and accounts",
+  "description": "Example of a second edition. Renames the window and adds the hrms app. Build with: ./scripts/build.sh --edition editions/example-custom.json",
+  "releaseTrack": "16",
+  "versions": {
+    "erpnext": null
+  },
+  "frappe": {
+    "repo": "https://github.com/frappe/frappe"
+  },
+  "apps": [
+    {
+      "name": "erpnext",
+      "url": "https://github.com/frappe/erpnext",
+      "branch": "auto"
+    },
+    {
+      "name": "hrms",
+      "url": "https://github.com/frappe/hrms",
+      "branch": "auto"
+    }
+  ],
+  "site": {
+    "name": "frontend",
+    "language": "en",
+    "country": "United Kingdom",
+    "timeZone": "Europe/London",
+    "currency": "GBP"
+  },
+  "server": {
+    "webPort": 18420,
+    "gunicornPort": 18000,
+    "mariadbPort": 18422,
+    "redisPort": 18423,
+    "bindAddress": "127.0.0.1",
+    "gunicornWorkers": 1,
+    "gunicornThreads": 8
+  },
+  "mariadb": {
+    "serverId": null,
+    "gtidDomainId": 0,
+    "bindAddress": "127.0.0.1",
+    "innodbBufferPoolSize": "256M",
+    "binlog": {
+      "enabled": true,
+      "format": "ROW",
+      "retentionDays": 14,
+      "gtidStrictMode": true,
+      "logSlaveUpdates": true
+    },
+    "crashSafe": {
+      "innodbFlushLogAtTrxCommit": 1,
+      "syncBinlog": 1
+    }
+  },
+  "backup": {
+    "provider": "local",
+    "greenHours": 24,
+    "amberHours": 72,
+    "keep": 7
+  }
+}

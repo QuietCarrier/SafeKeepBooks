@@ -1,0 +1,15 @@
+SafeKeepBooks
+Copyright © 2026 Logic Ethos Ltd
+
+ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. SafeKeepBooks is an independent product and is not affiliated with or endorsed by Frappe.
+
+This desktop distribution combines Logic Ethos packaging with third-party software:
+
+- ERPNext and Frappe Framework, GPL-3.0, Frappe Technologies and contributors.
+  Source: https://github.com/frappe/erpnext and https://github.com/frappe/frappe
+- MariaDB, GPL-2.0. Source: https://mariadb.org/
+- Valkey, BSD-3-Clause. Source: https://github.com/valkey-io/valkey
+- Electron and Chromium, their respective BSD/MIT licences.
+
+The whole desktop distribution is offered under GPL-3.0 because it includes ERPNext.
+See LICENSE.

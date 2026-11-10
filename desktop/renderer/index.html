@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'" />
+  <title>SafeKeepBooks</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
+    <span id="status-dot" class="status-dot dot-red" aria-hidden="true"></span>
+    <span id="status-backup" class="status-item">Last backup: never</span>
+    <span class="status-sep" aria-hidden="true">·</span>
+    <span id="status-cloud" class="status-item">Cloud: Not set up</span>
+    <span id="status-lock-sep" class="status-sep" aria-hidden="true">·</span>
+    <span id="status-lock" class="status-item status-lock">No key</span>
+  </button>
+  <main id="content">
+    <section id="stage">
+      <div id="progress" class="card" hidden>
+        <p class="eyebrow" id="progress-kicker">SafeKeepBooks</p>
+        <h1 id="progress-title">Starting the database</h1>
+        <p id="progress-body" class="lede"></p>
+        <div class="barber" aria-hidden="true"></div>
+      </div>
+      <section id="welcome" class="card wide" hidden>
+        <p class="eyebrow">This computer</p>
+        <h1>How should this computer start?</h1>
+        <p class="lede">A new company is created on this machine. Restoring downloads the encrypted copy from your account and unlocks it here. Logic Ethos cannot read it, and cannot reset it if the recovery phrase and every YubiKey are lost.</p>
+        <div class="choices">
+          <button id="choose-new" type="button" class="choice">
+            <strong>Create a new company</strong>
+            <span>Set up an empty set of books and an administrator on this computer.</span>
+          </button>
+          <button id="choose-restore" type="button" class="choice">
+            <strong>Restore from cloud</strong>
+            <span>Sign in, unlock with your recovery phrase or a YubiKey, and rebuild the company here.</span>
+          </button>
+        </div>
+      </section>
+      <form id="restore" class="card wide" hidden>
+        <p class="eyebrow">Restore from cloud</p>
+        <h1 id="restore-title">Sign in</h1>
+        <p id="restore-lead" class="lede">This password only lets the hub know which account to send. It does not decrypt your books.</p>
+        <div id="restore-signin">
+          <label>Hub address <input id="restore-host" autocomplete="off" value="127.0.0.1" required /></label>
+          <label>Customer id <input id="restore-customer" autocomplete="username" placeholder="harbour" required /></label>
+          <label>Account password <input id="restore-password" type="password" autocomplete="current-password" required /></label>
+          <label>Name for this computer <input id="restore-device" value="This computer" required /></label>
+        </div>
+        <div id="restore-unlock" hidden>
+          <label>Recovery phrase
+            <textarea id="restore-phrase" rows="4" spellcheck="false" autocomplete="off" placeholder="Twenty-four words, in order"></textarea>
+          </label>
+          <label class="check">
+            <input id="restore-revoke" type="checkbox" checked />
+            Sign out the other computers. They keep whatever is already on them, but they can no longer upload to this account.
+          </label>
+          <p class="fine">If you lose this phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
+        </div>
+        <ol id="restore-steps" class="steps" hidden></ol>
+        <p id="restore-error" class="form-error" hidden></p>
+        <div class="row">
+          <button id="restore-next" type="submit">Continue</button>
+          <button id="restore-yubikey" type="button" class="ghost" hidden>Use a YubiKey</button>
+          <button id="restore-back" type="button" class="ghost">Back</button>
+        </div>
+      </form>
+      <section id="restored" class="card wide" hidden>
+        <p class="eyebrow">Restore from cloud</p>
+        <h1>This computer has the company</h1>
+        <p id="restored-body" class="lede">The books were decrypted here. This computer will keep uploading ciphertext, and the hub still cannot read it.</p>
+        <p class="fine">If the recovery phrase and every YubiKey are lost, nobody can do this again. Logic Ethos cannot reset it.</p>
+      </section>
+      <form id="setup" class="card" hidden>
+        <p class="eyebrow">Logic Ethos Ltd</p>
+        <h1>Create the administrator</h1>
+        <p class="lede">This account lives on this computer. Logic Ethos does not receive a copy of your books.</p>
+        <label>Your name <input id="full-name" name="fullName" autocomplete="name" required /></label>
+        <label>Email address <input id="email" name="email" type="email" autocomplete="username" required /></label>
+        <label>Password <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
+        <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
+        <p id="form-error" class="form-error" hidden></p>
+        <div class="row">
+          <button id="create" type="submit">Create administrator</button>
+          <button id="setup-back" type="button" class="ghost">Back</button>
+        </div>
+        <p class="fine">ERPNext will then ask for your company, financial year and chart of accounts. Choose United Kingdom when it asks. The first load takes a few minutes.</p>
+      </form>
+      <div id="error" class="card" hidden>
+        <p class="eyebrow">Needs attention</p>
+        <h1>The backend is not running</h1>
+        <p id="error-body" class="lede"></p>
+        <div class="row">
+          <button id="retry" type="button">Try again</button>
+          <button id="logs" type="button" class="ghost">Open logs</button>
+        </div>
+      </div>
+    </section>
+    <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
+  </main>
+  <div id="backup-dialog" class="recovery-dialog" hidden>
+    <div id="backup-dialog-panel" class="card wide" role="dialog" aria-modal="true" aria-labelledby="backup-dialog-title" tabindex="-1">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">SafeKeepBooks</p>
+          <h1 id="backup-dialog-title">Backup</h1>
+        </div>
+        <button id="backup-close" type="button" class="ghost">Close</button>
+      </div>
+      <p id="backup-summary" class="lede"></p>
+      <section class="dialog-section">
+        <h2>This computer</h2>
+        <p id="backup-detail" class="fine"></p>
+        <p class="fine">Folder <span id="backup-folder">—</span></p>
+        <div class="row">
+          <button id="dialog-backup" type="button">Back up now</button>
+          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
+          <button id="backup-choose-folder" type="button" class="ghost">Choose folder</button>
+        </div>
+      </section>
+      <section class="dialog-section">
+        <h2>Recent backups</h2>
+        <ul id="backup-history" class="history"></ul>
+      </section>
+      <section class="dialog-section">
+        <h2>Cloud</h2>
+        <p id="cloud-detail" class="fine"></p>
+        <div class="row">
+          <button id="dialog-sync" type="button">Sync to cloud now</button>
+          <button id="dialog-restore" type="button" class="ghost">Restore from cloud</button>
+        </div>
+        <p id="sync-note" class="form-error" hidden></p>
+      </section>
+      <section class="dialog-section">
+        <h2>Recovery key</h2>
+        <p id="recovery-detail" class="fine"></p>
+        <p class="fine">If you lose the recovery phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
+        <div class="row">
+          <button id="dialog-phrase" type="button">Recovery phrase</button>
+          <button id="dialog-yubikey" type="button" class="ghost">YubiKey</button>
+        </div>
+        <p id="yubikey-note" class="form-error" hidden></p>
+      </section>
+    </div>
+  </div>
+  <div id="recovery-dialog" class="recovery-dialog" hidden>
+    <form id="recovery-card" class="card">
+      <p class="eyebrow">Recovery</p>
+      <h1 id="recovery-title">Write down this phrase</h1>
+      <p id="recovery-warning" class="lede"></p>
+      <ol id="recovery-words" class="phrase"></ol>
+      <div id="recovery-quiz" hidden></div>
+      <p id="recovery-result" class="lede" hidden></p>
+      <label id="recovery-wrote" class="check">
+        <input id="recovery-ack" type="checkbox" />
+        I wrote this phrase on paper. I understand that losing it and every YubiKey means nobody can recover the data.
+      </label>
+      <p id="recovery-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="recovery-next" type="submit">I wrote it down</button>
+        <button id="recovery-enroll" type="button" class="ghost">Enrol a YubiKey</button>
+        <button id="recovery-close" type="button" class="ghost">Close</button>
+      </div>
+    </form>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "safekeepbooks",
+  "productName": "SafeKeepBooks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SafeKeepBooks, built on ERPNext, for small UK businesses. Published by Logic Ethos Ltd.",
+  "author": "Logic Ethos Ltd",
+  "license": "GPL-3.0-only",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  }
+}
