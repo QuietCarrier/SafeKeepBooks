@@ -3,6 +3,7 @@
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { reapStale } = require("../lifecycle");
 
 function readJson(file) {
   try {
@@ -24,10 +25,11 @@ function waitForExit(child, timeoutMs) {
 }
 
 class LinuxRuntime {
-  constructor({ rootfs, dataDir, launchScript, siteName }) {
+  constructor({ rootfs, dataDir, launchScript, siteName, keysBin }) {
     this.rootfs = rootfs;
     this.dataDir = dataDir;
     this.launchScript = launchScript;
+    this.keysBin = keysBin || "";
     this.siteName = siteName || "frontend";
     this.proc = null;
     this.exitCode = null;
@@ -39,16 +41,21 @@ class LinuxRuntime {
   }
 
   start() {
+    if (this.proc && this.exitCode === null) return;
     fs.mkdirSync(path.join(this.dataDir, "logs"), { recursive: true });
     fs.rmSync(path.join(this.dataDir, "shutdown.requested"), { force: true });
     fs.rmSync(path.join(this.dataDir, "setup.lock"), { recursive: true, force: true });
     const log = fs.createWriteStream(path.join(this.dataDir, "logs", "launcher.log"), { flags: "a" });
     this.exitCode = null;
     this.launchError = "";
+    reapStale(this.dataDir);
+    const useWrapper = this.keysBin && fs.existsSync(this.keysBin);
     this.proc = spawn(
-      this.launchScript,
-      ["daemon", "--rootfs", this.rootfs, "--data", this.dataDir],
-      { stdio: ["ignore", "pipe", "pipe"] }
+      useWrapper ? this.keysBin : this.launchScript,
+      useWrapper
+        ? ["pdeathsig", this.launchScript, "daemon", "--rootfs", this.rootfs, "--data", this.dataDir]
+        : ["daemon", "--rootfs", this.rootfs, "--data", this.dataDir],
+      { detached: true, stdio: ["ignore", "pipe", "pipe"] }
     );
     this.proc.stdout.pipe(log);
     this.proc.stderr.pipe(log);
@@ -68,10 +75,14 @@ class LinuxRuntime {
     fs.mkdirSync(this.dataDir, { recursive: true });
     fs.writeFileSync(path.join(this.dataDir, "shutdown.requested"), "");
     if (this.proc && this.exitCode === null) {
-      this.proc.kill("SIGTERM");
-      await waitForExit(this.proc, 25000);
-      if (this.exitCode === null) this.proc.kill("SIGKILL");
+      const pid = this.proc.pid;
+      try { process.kill(-pid, "SIGTERM"); } catch (err) { this.proc.kill("SIGTERM"); }
+      await waitForExit(this.proc, 20000);
+      if (this.exitCode === null) {
+        try { process.kill(-pid, "SIGKILL"); } catch (err) { this.proc.kill("SIGKILL"); }
+      }
     }
+    reapStale(this.dataDir);
   }
 
   exec(command) {

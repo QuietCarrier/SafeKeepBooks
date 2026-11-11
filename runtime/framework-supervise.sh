@@ -12,14 +12,37 @@ VALKEY_ROOT="$IMAGE_DIR/valkey"
 CMD="${CMD:-daemon}"
 
 PIDS=()
+mkdir -p "$DATA/run"
+echo $$ > "$DATA/run/supervisor.pid"
 cleanup() {
+  local status=$?
+  trap - EXIT TERM INT HUP
   local pid
   for pid in "${PIDS[@]:-}"; do
-    kill "$pid" 2>/dev/null || true
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  # MariaDB needs more than a moment to finish a clean shutdown. Killing
+  # it early is what makes the next start replay a crash recovery.
+  local waited=0
+  while [[ "$waited" -lt 10 ]]; do
+    local alive=0
+    for pid in "${PIDS[@]:-}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        alive=1
+      fi
+    done
+    [[ "$alive" -eq 0 ]] && break
+    sleep 1
+    waited=$((waited + 1))
+  done
+  for pid in "${PIDS[@]:-}"; do
+    kill -KILL "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
+  rm -f "$DATA/run/supervisor.pid"
+  exit "$status"
 }
-trap cleanup EXIT TERM INT
+trap cleanup EXIT TERM INT HUP
 
 enter() {
   local root="$1"
@@ -71,13 +94,38 @@ enter_erp() {
     -- "$@"
 }
 
-mkdir -p "$DATA" "$DATA/logs" "$DATA/mariadb" "$DATA/redis" "$DATA/generated" "$DATA/secrets"
-if [[ -r /etc/resolv.conf ]]; then
-  cp /etc/resolv.conf "$DATA/resolv.conf"
-else
-  printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
+mkdir -p "$DATA" "$DATA/logs" "$DATA/mariadb" "$DATA/redis" "$DATA/generated" "$DATA/secrets" "$DATA/run"
+# One daemon owns this data folder. Take the lock before writing resolv.conf,
+# so a second start cannot race the first one.
+if [[ "$CMD" != "exec" ]]; then
+  exec 9>"$DATA/run/mariadb.lock"
+  if ! flock -n 9; then
+    echo "MariaDB is already running for this data folder. Not starting another one." >&2
+    exit 1
+  fi
 fi
-printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
+# shellcheck source=host-files.sh
+source "$(cd "$(dirname "$0")" && pwd)/host-files.sh"
+refresh_host_files "$DATA"
+
+# A one-off command (site setup, backup) must use the MariaDB and Valkey
+# already started by the daemon. Starting them again locks the same data
+# directory, and this script's exit then kills whichever server won the lock.
+if [[ "$CMD" == "exec" ]]; then
+  # bench new-site looks for ./apps.txt inside the sites directory. The daemon
+  # writes that file only after MariaDB is up, and setup used to start first.
+  if [[ "${1:-}" == "setup" ]]; then
+    enter_erp /opt/logicethos/entrypoint.sh prepare-sites
+    for _ in $(seq 1 120); do
+      if [[ -f "$DATA/secrets/client.cnf" ]] && enter "$MARIA_ROOT" mariadb-admin --defaults-extra-file=/data/secrets/client.cnf ping >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+  fi
+  enter_erp /opt/logicethos/entrypoint.sh "$@"
+  exit $?
+fi
 
 # Render passwords and MariaDB/Valkey config with the glue inside ERPNext.
 enter_erp /opt/logicethos/entrypoint.sh render >/dev/null

@@ -216,11 +216,11 @@ wait_for_site() {
       return 0
     fi
     if [[ -d "$DATA/setup.lock" ]]; then
-      py write-state --phase creating-site --message "Creating the administrator and loading ERPNext. This takes a few minutes and only happens once." || true
+      py write-state --phase creating-site --message "Create ERPNext administrator. This takes a few minutes and only happens once." || true
     elif [[ -f "$DATA/setup-failed" ]]; then
       py write-state --phase error --message "$(cat "$DATA/setup-failed")" || true
     else
-      py write-state --phase needs-setup --message "Create the administrator account for this computer." || true
+      py write-state --phase needs-setup --message "Create ERPNext administrator." || true
     fi
     sleep 1
   done
@@ -295,7 +295,16 @@ case "$CMD" in
   daemon)
     run_daemon
     ;;
-  setup|backup|migrate-if-needed|render|prepare-sites|seed-backup)
+  setup)
+    load_env
+    py prepare-sites
+    if ! wait_for_mariadb; then
+      log "MariaDB did not accept connections before site setup"
+      exit 1
+    fi
+    py setup
+    ;;
+  backup|migrate-if-needed|render|prepare-sites|seed-backup)
     load_env
     py "$CMD"
     ;;

@@ -14,6 +14,8 @@ extraResources:
     to: launch-linux.sh
   - from: ../runtime/framework-supervise.sh
     to: framework-supervise.sh
+  - from: ../runtime/host-files.sh
+    to: host-files.sh
   - from: ../runtime/upstream-exec.sh
     to: upstream-exec.sh
   - from: ../runtime/entrypoint.sh

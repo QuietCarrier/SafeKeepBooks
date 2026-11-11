@@ -17,7 +17,16 @@ jobs:
         with:
           node-version: "22"
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install -y zstd curl build-essential
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if sudo apt-get update && sudo apt-get install -y zstd curl build-essential; then
+              exit 0
+            fi
+            echo "apt failed (attempt ${attempt}); retrying" >&2
+            sleep 20
+          done
+          exit 1
       - uses: dtolnay/rust-toolchain@1.83.0
       - name: Package the AppImage
         run: ./scripts/package.sh editions/logic-ethos-uk.json
@@ -44,9 +53,11 @@ jobs:
           printf '%s\n' \
             'Debug build. Linux x86_64 AppImage only. Windows, Mac, the .deb and the tar.zst are not in this pre-release.' \
             '' \
-            'Protect your books comes before the books login. Password, security key, and a recovery phrase are chosen there. The key tool is a bundled program. The computer does not need Python.' \
+            'Encryption is one choice: No encryption, Password, or Security key. No encryption continues straight to the ERPNext login. Encryption can be turned on later from Security settings, and that encrypts books that were stored in the clear. The setup login is the ERPNext administrator account, separate from the encryption password.' \
             '' \
-            'Real clicks on the previous wizard did nothing because an invisible full-window layer sat on top of the buttons.' \
+            'Closing the window, quitting, or ending the process stops MariaDB, Valkey and ERPNext, then encrypts the books. A kill that skips that step is sealed on the next start, and the installer log says so. While the app is running the books are plaintext, because the database has to read them.' \
+            '' \
+            'If a security key is plugged in and Linux says permission denied, install libfido2-1 (or libu2f-udev on older Ubuntu), reload the udev rules, and replug the key.' \
             > release-notes.md
           gh release create "$tag" "${assets[0]}" \
             --prerelease \

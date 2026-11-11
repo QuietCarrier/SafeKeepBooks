@@ -6,6 +6,7 @@ const { LinuxRuntime } = require("./linux");
 const { WindowsRuntime } = require("./windows");
 const { MacRuntime } = require("./macos");
 const paths = require("../paths");
+const { binaryPath } = require("../keys");
 
 function firstExisting(candidates) {
   return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || candidates[0];
@@ -49,6 +50,7 @@ function createRuntime({ edition, resourcesPath, devRoot }) {
     rootfs,
     dataDir,
     siteName,
+    keysBin: binaryPath(devRoot),
     launchScript: firstExisting([
       path.join(resourcesPath, "launch-linux.sh"),
       path.join(devRoot, "runtime", "launch-linux.sh"),

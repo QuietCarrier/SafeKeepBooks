@@ -95,20 +95,11 @@ EOF
 fi
 
 mkdir -p "$DATA" "$ROOTFS/data" "$ROOTFS/run" "$ROOTFS/tmp" "$ROOTFS/dev" "$ROOTFS/proc"
-if [[ -L "$ROOTFS/etc/resolv.conf" || ! -e "$ROOTFS/etc/resolv.conf" ]]; then
-  rm -f "$ROOTFS/etc/resolv.conf"
-  : > "$ROOTFS/etc/resolv.conf"
-fi
-if [[ -L "$ROOTFS/etc/hosts" || ! -e "$ROOTFS/etc/hosts" ]]; then
-  rm -f "$ROOTFS/etc/hosts"
-  : > "$ROOTFS/etc/hosts"
-fi
-if [[ -r /etc/resolv.conf ]]; then
-  cp /etc/resolv.conf "$DATA/resolv.conf"
-else
-  printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
-fi
-printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
+# shellcheck source=host-files.sh
+source "$HERE/host-files.sh"
+ensure_regular_file "$ROOTFS/etc/resolv.conf"
+ensure_regular_file "$ROOTFS/etc/hosts"
+refresh_host_files "$DATA"
 
 enter() {
   exec "$BWRAP" \

@@ -74,7 +74,7 @@ function renderActivity(root, model, handlers) {
 }
 
 function rowButtons(handlers, back, nextLabel, onNext) {
-  const row = el("div", "row");
+  const row = el("div", "row wizard-actions");
   if (back) {
     const button = el("button", "ghost", "Back");
     button.type = "button";
@@ -195,12 +195,12 @@ function renderInstall(root, model, handlers) {
   if (model.frappeVersion) {
     root.appendChild(el("p", "fine", `Frappe ${model.frappeVersion} was read from the verified ERPNext image.`));
   }
-  root.appendChild(rowButtons(handlers, "verify", "Create the administrator", () => handlers.stage("admin")));
+  root.appendChild(rowButtons(handlers, "verify", "Next", () => handlers.stage("admin")));
 }
 
 function renderAdmin(root, model, handlers) {
-  root.appendChild(el("h1", "", "Create the site and the administrator"));
-  root.appendChild(el("p", "lede", "This account lives on this computer. Logic Ethos does not receive a copy of the books. Creating the site takes a few minutes."));
+  root.appendChild(el("h1", "", "Create your ERPNext login"));
+  root.appendChild(el("p", "lede", "This is the administrator account you'll use to sign in to ERPNext. It's separate from your encryption password. Creating the site takes a few minutes."));
   const form = document.createElement("form");
   form.id = "wizard-admin";
   [["Your name", "wizard-name", "text"], ["Email address", "wizard-email", "email"], ["Password", "wizard-password", "password"]].forEach(([labelText, id, type]) => {
@@ -213,11 +213,11 @@ function renderAdmin(root, model, handlers) {
     form.appendChild(label);
   });
   form.appendChild(el("p", "fine", "ERPNext will then ask for the company and chart of accounts. Choose United Kingdom."));
-  const row = el("div", "row");
+  const row = el("div", "row wizard-actions");
   const back = el("button", "ghost", "Back");
   back.type = "button";
   back.addEventListener("click", () => handlers.stage("install"));
-  const submit = el("button", "", "Create administrator");
+  const submit = el("button", "", "Next");
   submit.type = "submit";
   row.append(back, submit);
   form.appendChild(row);
@@ -262,7 +262,7 @@ function renderRecovery(root, model, handlers) {
 
 function renderDone(root, model) {
   const product = (model && model.productName) || "MySecureERP";
-  root.appendChild(el("h1", "", "The books are on this computer"));
+  root.appendChild(el("h1", "", "Installation Complete"));
   root.appendChild(el("p", "lede", `${product}, built on ERPNext, installed ERPNext from Frappe's official sources. The status line shows the last backup, cloud sync, and whether the recovery key is confirmed.`));
   root.appendChild(el("p", "fine", `ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. ${product} is an independent product and is not affiliated with or endorsed by Frappe.`));
 }

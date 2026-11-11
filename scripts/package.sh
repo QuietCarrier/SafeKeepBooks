@@ -87,6 +87,8 @@ print(f"Embedded static AppImage runtime at {appimage} (squashfs offset {offset}
 PY
 }
 
+node --test "$ROOT/tests/packaged-resources.test.js"
+
 case "$(uname -s)" in
   Linux)
     shopt -s nullglob

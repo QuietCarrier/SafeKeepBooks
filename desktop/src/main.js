@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog, clipboard, powerMonitor } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -12,6 +12,16 @@ const { createWizardSession, updateInstalledErpnext } = require("./wizard/sessio
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
+const { dataRoots, appFiles, removeOwned, PACKAGE_ARGV } = require("./uninstall");
+const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, installIsComplete, discardUncommittedSetup, encryptionOff, recoveryNeeded, booksMenuEnabled } = require("./lifecycle");
+const { rememberDataDir } = require("./wizard/session");
+
+const originalConsoleError = console.error;
+console.error = (...args) => {
+  const text = args.map((item) => (item && item.stack) || String(item)).join(" ");
+  if (text.includes("GUEST_VIEW_MANAGER_CALL") && text.includes("ERR_ABORTED")) return;
+  originalConsoleError.apply(console, args);
+};
 
 const DEV_ROOT = path.resolve(__dirname, "..", "..");
 
@@ -130,7 +140,12 @@ const runtime = createRuntime({
   resourcesPath: process.resourcesPath || "",
   devRoot: DEV_ROOT,
 });
-if (runtime.available()) wizard.session.stage = "done";
+if (runtime.dataDir) discardUncommittedSetup(runtime.dataDir);
+if (installIsComplete(runtime.dataDir)) wizard.session.stage = "done";
+else if (booksNeedProtection(runtime.dataDir)) {
+  wizard.session.stage = "protect";
+  wizard.session.screen = "protect";
+}
 if (!wizard.session.dataDir) wizard.session.dataDir = runtime.dataDir;
 let mainWindow = null;
 let quitting = false;
@@ -155,31 +170,42 @@ function startCloudAgent() {
 }
 
 function recoveryStatus() {
-  const warning = "Write down your recovery phrase. If you lose it and every YubiKey, nobody — including Logic Ethos — can restore your data.";
-  const dir = runtime.dataDir ? path.join(runtime.dataDir, "keys") : "";
-  const file = dir ? path.join(dir, "keystore.json") : "";
-  if (!file || !fs.existsSync(file)) {
-    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
-  }
-  try {
-    const store = JSON.parse(fs.readFileSync(file, "utf8"));
-    const methods = [];
-    if (store.recoveryConfirmed) methods.push("phrase");
-    if (store.yubikeys && store.yubikeys.length) methods.push("yubikey");
-    return {
-      exists: true,
-      confirmed: Boolean(store.recoveryConfirmed),
-      methods,
-      yubikeyCount: (store.yubikeys || []).length,
-      warning: store.recoveryConfirmed ? null : warning,
-    };
-  } catch (err) {
-    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
-  }
+  const warning = "Write down your recovery phrase. If you lose it and every security key, nobody — including Logic Ethos — can restore your data.";
+  const needed = recoveryNeeded(runtime.dataDir);
+  const phrase = realSlots(runtime.dataDir).some((slot) => slot.type === "phrase");
+  const fido = realSlots(runtime.dataDir).filter((slot) => slot.type === "fido").length;
+  return {
+    exists: phrase,
+    confirmed: phrase,
+    required: needed,
+    methods: phrase ? ["phrase"] : [],
+    yubikeyCount: fido,
+    warning: needed ? warning : null,
+  };
+}
+
+function pendingChoicesDir() {
+  return path.join(runtime.dataDir, "setup-staging");
+}
+
+function keystoreDir() {
+  if (!runtime.dataDir) return wizard.session.dataDir || "";
+  if (siteAlreadyCreated(runtime.dataDir)) return runtime.dataDir;
+  return pendingChoicesDir();
 }
 
 function keyTool() {
-  return keys(DEV_ROOT, runtime.dataDir || wizard.session.dataDir);
+  return keys(DEV_ROOT, keystoreDir());
+}
+
+function commitSetupChoices() {
+  const stagingKeys = path.join(pendingChoicesDir(), "keys");
+  if (!fs.existsSync(stagingKeys)) return;
+  const dest = path.join(runtime.dataDir, "keys");
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.renameSync(stagingKeys, dest);
+  fs.rmSync(pendingChoicesDir(), { recursive: true, force: true });
+  rememberDataDir(runtime.dataDir);
 }
 
 const SEALED_TREES = ["secrets", "sites", "mariadb", "backups"];
@@ -194,8 +220,33 @@ async function openBooks() {
   }
 }
 
-async function sealBooks() {
+function encryptionIsOff() {
+  return encryptionOff(runtime.dataDir) && !realSlots(runtime.dataDir).length;
+}
+
+function noteEncryptionOn() {
   if (!runtime.dataDir) return;
+  fs.rmSync(path.join(runtime.dataDir, "keys", "encryption-off"), { force: true });
+}
+
+async function enableEncryptionInPlace() {
+  const wasOff = encryptionOff(runtime.dataDir);
+  noteEncryptionOn();
+  if (!wasOff) return;
+  const running = Boolean(runtime.proc) && runtime.exitCode === null;
+  if (running) await runtime.stop();
+  await sealBooks();
+  wizard.note(running
+    ? "Encryption is on. The books were encrypted on disk, then opened again."
+    : "Encryption is on. Books that were stored in the clear are now encrypted.");
+  if (running && wizard.session.stage === "done") {
+    await openBooks();
+    runtime.start();
+  }
+}
+
+async function sealBooks() {
+  if (!runtime.dataDir || !siteAlreadyCreated(runtime.dataDir) || encryptionIsOff()) return;
   const tool = keyTool();
   for (const name of SEALED_TREES) {
     const folder = path.join(runtime.dataDir, name);
@@ -218,6 +269,18 @@ function versionLine() {
     values[key.trim()] = value.trim();
   }
   return values;
+}
+
+function followSetupLog() {
+  if (!runtime.dataDir) return;
+  const file = path.join(runtime.dataDir, "logs", "setup.log");
+  let text = "";
+  try { text = fs.readFileSync(file, "utf8"); } catch (err) { return; }
+  const parts = text.split(/\r|\n/).map((line) => line.trim()).filter(Boolean);
+  const last = parts.length ? parts[parts.length - 1] : "";
+  if (!last || last === wizard.session.setupLogLast || last.length > 240) return;
+  wizard.session.setupLogLast = last;
+  wizard.note(last);
 }
 
 async function snapshot() {
@@ -247,6 +310,7 @@ async function snapshot() {
     wizard.session.lastRuntimeLine = runtimeLine;
     wizard.note(`Runtime: ${runtimeLine}`);
   }
+  if (wizard.session.stage !== "done") followSetupLog();
   const setupActive = wizard.session.stage !== "done";
   return {
     productName: edition.productName,
@@ -351,6 +415,7 @@ function restoreMarker() {
 }
 
 function broadcast() {
+  refreshMenu();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   snapshot().then((snap) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("snapshot", snap);
@@ -381,43 +446,58 @@ function createWindow() {
   });
 }
 
+function booksAreRunning() {
+  let phase = "";
+  try {
+    phase = JSON.parse(fs.readFileSync(path.join(runtime.dataDir, "state.json"), "utf8")).phase || "";
+  } catch (err) {
+    phase = "";
+  }
+  return booksMenuEnabled(wizard.session.stage, phase);
+}
+
+let menuReady = null;
+
+function refreshMenu() {
+  const ready = booksAreRunning();
+  if (ready === menuReady && Menu.getApplicationMenu()) return;
+  menuReady = ready;
+  buildMenu();
+}
+
+function sendToWindow(channel) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel);
+}
+
 function buildMenu() {
+  const ready = menuReady === true;
   const template = [
-    {
-      label: edition.productName,
-      submenu: [
-        { role: "about" },
-        { type: "separator" },
-        { role: "quit" },
-      ],
-    },
     {
       label: "File",
       submenu: [
         {
+          label: "Backup",
+          enabled: ready,
+          click: () => sendToWindow("open-backup"),
+        },
+        {
           label: "Security",
-          click: () => {
-            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-security");
-          },
+          enabled: ready,
+          click: () => sendToWindow("open-security"),
         },
         {
-          label: "Back up now",
-          click: () => { ipcMain.emit("menu-backup"); },
-        },
-        {
-          label: "Update ERPNext",
+          label: "Check for updates",
           click: () => { ipcMain.emit("menu-update"); },
         },
         {
-          label: "Add an app",
-          click: () => { ipcMain.emit("menu-add-app"); },
+          label: "Uninstall",
+          enabled: ready,
+          click: () => sendToWindow("open-uninstall"),
         },
         {
-          label: "Open data folder",
-          click: () => shell.openPath(runtime.dataDir || ""),
+          label: "Close",
+          click: () => shutdown("menu"),
         },
-        { type: "separator" },
-        { role: "close" },
       ],
     },
     {
@@ -474,6 +554,9 @@ function guardNavigation(contents) {
     shell.openExternal(url);
     return { action: "deny" };
   });
+  contents.on("did-fail-load", (_event, code) => {
+    if (code === -3) return;
+  });
   contents.on("will-navigate", (event, url) => {
     const allowed = portsOrigin();
     if (!allowed) return;
@@ -511,7 +594,7 @@ function surfaceFailure(kind, reason) {
 process.on("unhandledRejection", (reason) => surfaceFailure("Unhandled rejection", reason));
 process.on("uncaughtException", (err) => surfaceFailure("Uncaught exception", err));
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   app.setName(edition.productName);
   const versions = versionLine();
   app.setAboutPanelOptions({
@@ -525,19 +608,38 @@ app.whenReady().then(() => {
   app.on("web-contents-created", (_event, contents) => {
     guardNavigation(contents);
   });
-  buildMenu();
+  refreshMenu();
   logEnvironment();
-  if (wizard.session.stage !== "done") {
+  wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
+  const stale = reapStale(runtime.dataDir);
+  if (stale.length) wizard.note(`Stopped ${stale.length} leftover books process${stale.length === 1 ? "" : "es"} from an earlier run.`);
+  fs.rmSync(path.join(runtime.dataDir, "keys", "dek.open"), { force: true });
+  if (fs.existsSync(path.join(runtime.dataDir, "keys", "device.key")) && !encryptionIsOff()) {
+    const leftOpen = ["secrets", "sites", "mariadb", "backups"].filter((name) => hasPlaintext(path.join(runtime.dataDir, name)));
+    if (leftOpen.length) {
+      wizard.note(`The books were left unencrypted after a crash or a kill (${leftOpen.join(", ")}). Sealing them before continuing.`);
+      await sealBooks();
+    }
+  }
+  if (booksNeedProtection(runtime.dataDir)) {
+    wizard.session.stage = "protect";
+    wizard.session.screen = "protect";
+    wizard.session.step = "setup";
+    const unfinished = fs.existsSync(path.join(runtime.dataDir, "keys", "pending-phrase"));
+    wizard.note(unfinished
+      ? "The recovery phrase was started and not confirmed. That step is required before the books open."
+      : "This data folder already has books, and they are not encrypted yet. Choose how to protect them. The database stays stopped until that is done.");
+  } else if (wizard.session.stage !== "done") {
     wizard.session.screen = "welcome";
     wizard.session.step = "download";
-    wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
     wizard.note("Ready. Waiting for Continue. No admin rights needed.");
   }
   createWindow();
   explainUsernsRestriction();
-  if (runtime.available()) {
+  if (runtime.available() && wizard.session.stage === "done") {
     openBooks().finally(() => runtime.start());
   }
+  powerMonitor.on("shutdown", () => shutdown("logout"));
   startCloudAgent();
   setInterval(broadcast, 1000);
 });
@@ -582,18 +684,28 @@ function friendlyStatus() {
   }
   if (step === "verify") return "Verifying every download. Each sha256 has to match the official image.";
   if (step === "install") return "Installing on top of the official images. Your computer's password is not used.";
-  if (step === "setup") return "Setting up your books on this computer.";
+  if (step === "setup") return wizard.session.screen === "progress" ? "Setting up your database." : "Setting up your books on this computer.";
   return "Preparing.";
 }
 
 async function runInstall(dir) {
   wizard.session.dataDir = dir;
   runtime.dataDir = dir;
+  runtime.rootfs = path.join(dir, "runtime", "erpnext");
   wizard.session.error = "";
-  wizard.session.screen = "progress";
-  wizard.session.step = "download";
   wizard.note(`Using data folder ${dir}`);
   wizard.note("No admin rights needed. This install does not use sudo.");
+  if (runtime.available()) {
+    wizard.session.step = "install";
+    wizard.install();
+    if (!runtime.proc || runtime.exited()) runtime.start();
+    wizard.session.step = "setup";
+    wizard.session.screen = "protect";
+    wizard.note("The ERPNext runtime is already on this computer. Choose how to protect your books. This is separate from the login you will use inside the books.");
+    return;
+  }
+  wizard.session.screen = "progress";
+  wizard.session.step = "download";
   wizard.note("Downloading the pinned images from their registries.");
   broadcast();
   await wizard.download(() => broadcast());
@@ -602,7 +714,6 @@ async function runInstall(dir) {
   broadcast();
   wizard.session.step = "install";
   wizard.install();
-  runtime.rootfs = path.join(dir, "runtime", "erpnext");
   wizard.session.step = "setup";
   wizard.session.screen = "protect";
   wizard.note("Choose how to protect your books. This is separate from the login you will use inside the books.");
@@ -616,7 +727,7 @@ function logEnvironment() {
     execFileSync("unshare", ["--user", "--map-root-user", "true"], { stdio: "ignore", timeout: 5000 });
     wizard.note("User namespaces: available.");
   } catch (err) {
-    wizard.note(`User namespaces: blocked (${err.message}). ${suggestedFix(err)}`);
+    wizard.note(`User namespaces: the unshare probe failed (${err.message}). This does not change setup. MySecureERP runs the database with bubblewrap, which is checked next.`);
   }
   try {
     execFileSync("bwrap", ["--unshare-user", "--uid", "1000", "--gid", "0", "--ro-bind", "/", "/", "--", "/bin/true"], { stdio: "ignore", timeout: 5000 });
@@ -624,14 +735,16 @@ function logEnvironment() {
   } catch (err) {
     wizard.note(`bubblewrap: could not create a user namespace. ${suggestedFix(err)}`);
   }
+  let instances = "";
+  try { instances = fs.readFileSync("/proc/sys/fs/inotify/max_user_instances", "utf8").trim(); } catch (err) { instances = ""; }
   const probe = path.join(os.tmpdir(), `mysecureerp-inotify-${process.pid}`);
   try {
     fs.writeFileSync(probe, "x");
     const watcher = fs.watch(probe);
     watcher.close();
-    wizard.note("inotify: this process can watch files. Chromium may still print 'inotify_init() failed: Too many open files (24)'. That is its own file watcher running out of handles. It does not drop keystrokes or clicks.");
+    wizard.note(`File watching is available. If Chromium prints "inotify_init() failed: Too many open files (24)", that is the kernel inotify instance limit (fs.inotify.max_user_instances is ${instances || "set by the system"}), which fills up when many apps are open. The 24 is the error number, not a count of files. It is not a fault in MySecureERP and it does not block setup.`);
   } catch (err) {
-    wizard.note(`inotify: fs.watch failed (${err.code || ""} ${err.message}). Install continues. The Chromium inotify warning is not the click handler.`);
+    wizard.note(`File watching is busy because the kernel inotify instance limit is exhausted (fs.inotify.max_user_instances is ${instances || "set by the system"}, ${err.code || err.message}). That is normal on a machine running many apps. It is not a fault in MySecureERP, and setup continues.`);
   } finally {
     fs.rmSync(probe, { force: true });
   }
@@ -684,17 +797,24 @@ ipcMain.handle("setup-continue", async (_event, body) => {
   }
 });
 
+ipcMain.handle("setup-back", async () => {
+  wizard.session.stage = "protect";
+  wizard.session.screen = "protect";
+  wizard.session.error = "";
+  return snapshot();
+});
+
 ipcMain.handle("setup-login", async (_event, form) => {
   const fullName = String((form && form.fullName) || "").trim() || "Administrator";
   const email = String((form && form.email) || "").trim() || "admin@localhost";
   const password = String((form && form.password) || "");
   const confirm = String((form && form.confirm) || "");
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
-    showLogin("Enter an email address, such as admin@localhost.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showLogin("Enter an email address with a domain, such as admin@example.com. ERPNext does not accept admin@localhost.");
     return snapshot();
   }
   if (password.length < 8) {
-    showLogin("Use at least 8 characters. This is the password for your books, not for this computer.");
+    showLogin("Use at least 8 characters. This is the ERPNext administrator password, not your computer's password and not the encryption password.");
     return snapshot();
   }
   if (password !== confirm) {
@@ -707,14 +827,26 @@ ipcMain.handle("setup-login", async (_event, form) => {
     wizard.session.error = "";
     wizard.session.screen = "progress";
     wizard.session.step = "setup";
-    wizard.note(`Creating the books login for ${email}. This password stays on this computer.`);
+    const choices = keystoreDir();
+    const chose = encryptionOff(choices) || realSlots(choices).length > 0;
+    if (!chose && !siteAlreadyCreated(runtime.dataDir)) {
+      showLogin("Choose encryption before creating the ERPNext administrator. Nothing from this attempt has been kept.");
+      return snapshot();
+    }
+    wizard.note(`Creating the ERPNext login for ${email}. This is the administrator account for ERPNext. It stays on this computer.`);
+    wizard.note("Setting up your database. This takes a few minutes and only happens once.");
     if (!runtime.proc || runtime.exited()) {
       await openBooks();
       runtime.start();
     }
     broadcast();
     await runtime.setup({ fullName, email, password });
-    wizard.note("The books login was created on this computer.");
+    if (!siteAlreadyCreated(runtime.dataDir)) {
+      throw new Error("ERPNext did not finish creating the site.");
+    }
+    commitSetupChoices();
+    rememberDataDir(runtime.dataDir);
+    wizard.note("The ERPNext login was created on this computer. The encryption choice is saved now that ERPNext is up.");
     wizard.session.screen = "done";
     wizard.session.step = "setup";
     return snapshot();
@@ -731,7 +863,7 @@ ipcMain.handle("setup-login", async (_event, form) => {
 
 ipcMain.handle("setup-phrase", async (_event, body) => {
   try {
-    const dir = path.join(runtime.dataDir, "keys");
+    const dir = path.join(keystoreDir(), "keys");
     await zkCommand(["confirm", "--dir", dir], JSON.stringify({ answers: (body && body.answers) || {} }));
     wizard.session.phrase = null;
     wizard.session.quiz = null;
@@ -748,27 +880,80 @@ ipcMain.handle("setup-phrase", async (_event, body) => {
   }
 });
 
+ipcMain.handle("setup-unprotected", async () => {
+  const folder = path.join(keystoreDir(), "keys");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "encryption-off"), "The books on this computer are not encrypted.\n");
+  wizard.note("Continuing without encryption. It can be turned on later from Security settings.");
+  const existing = siteAlreadyCreated(runtime.dataDir);
+  if (existing) {
+    wizard.session.stage = "done";
+    wizard.session.screen = "done";
+    wizard.note("These books already exist. They are not encrypted. Opening them.");
+    if (!runtime.proc || runtime.exited()) runtime.start();
+  } else {
+    wizard.session.screen = "login";
+    wizard.session.step = "setup";
+  }
+  return snapshot();
+});
+
 ipcMain.handle("setup-protected", async () => {
-  wizard.session.screen = "login";
+  const choices = keystoreDir();
+  if (siteAlreadyCreated(runtime.dataDir)) noteEncryptionOn();
+  if (!realSlots(choices).some((slot) => slot.type === "phrase")) {
+    wizard.session.screen = "protect";
+    wizard.session.error = "Write down the recovery phrase and confirm the three words. This step is required.";
+    return snapshot();
+  }
+  for (const name of ["pending-phrase", "pending-quiz"]) {
+    const file = path.join(choices, "keys", name);
+    if (fs.existsSync(file) && !realSlots(choices).some((slot) => slot.type === "phrase")) {
+      fs.rmSync(file, { force: true });
+      wizard.note("Removed an unfinished recovery phrase left by an earlier version.");
+    }
+  }
+  const existing = siteAlreadyCreated(runtime.dataDir);
+  wizard.session.screen = existing ? "done" : "login";
   wizard.session.step = "setup";
-  wizard.note("Encryption is set. Next is the login you use inside the books. It is not the encryption passphrase.");
-  try {
-    const folder = path.join(runtime.dataDir, "backups");
-    fs.mkdirSync(folder, { recursive: true });
-    const marker = path.join(folder, "readme.txt");
-    if (!fs.existsSync(marker)) fs.writeFileSync(marker, "Backups in this folder are encrypted with your data key.\n");
-    await keyTool().seal(folder);
-    wizard.note("Local backups are encrypted on disk with your data key.");
-  } catch (err) {
-    wizard.note(`Backups were not sealed yet: ${err.message}`);
+  wizard.note(existing
+    ? "These books already exist. They will be encrypted whenever MySecureERP is closed. Opening them."
+    : "Encryption is set. It is kept only in this session until ERPNext is up. Next is the ERPNext login. It is the administrator account for ERPNext, and it is separate from the encryption password.");
+  if (existing) {
+    try {
+      const folder = path.join(runtime.dataDir, "backups");
+      fs.mkdirSync(folder, { recursive: true });
+      const marker = path.join(folder, "readme.txt");
+      if (!fs.existsSync(marker)) fs.writeFileSync(marker, "Backups in this folder are encrypted with your data key.\n");
+      await keyTool().seal(folder);
+      wizard.note("Local backups are encrypted on disk with your data key.");
+    } catch (err) {
+      wizard.note(`Backups were not sealed yet: ${err.message}`);
+    }
+  }
+  if (existing) {
+    wizard.session.stage = "done";
+    wizard.session.screen = "done";
+    await openBooks();
+    if (!runtime.proc || runtime.exited()) runtime.start();
   }
   return snapshot();
 });
 
 ipcMain.handle("setup-open", async () => {
+  if (!installIsComplete(runtime.dataDir)) {
+    wizard.session.stage = "welcome";
+    wizard.session.screen = "welcome";
+    wizard.note("ERPNext is not up yet, so this attempt was not saved. Setup starts again.");
+    return snapshot();
+  }
   wizard.session.stage = "done";
   wizard.session.screen = "done";
   wizard.note("Opening the books.");
+  if (!runtime.proc || runtime.exited()) {
+    await openBooks();
+    runtime.start();
+  }
   return snapshot();
 });
 
@@ -787,7 +972,7 @@ ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
       runtime.dataDir = wizard.session.dataDir;
       runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
       wizard.session.stage = "admin";
-      wizard.note("Starting the books runtime so the administrator account can be created.");
+      wizard.note("Starting the books runtime to create the ERPNext administrator.");
       if (!runtime.proc || runtime.exited()) runtime.start();
       wizard.touch();
       return snapshot();
@@ -834,7 +1019,7 @@ ipcMain.on("menu-update", async () => {
     runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
     runtime.start();
   } catch (err) {
-    dialog.showErrorBox("Update ERPNext", err.message || "The update did not finish");
+    dialog.showErrorBox("Check for updates", err.message || "The update did not finish");
   }
 });
 ipcMain.on("menu-add-app", () => {
@@ -887,6 +1072,9 @@ ipcMain.handle("open-backup-folder", () => {
   return "";
 });
 ipcMain.handle("setup", async (_event, form) => {
+  if (!installIsComplete(runtime.dataDir)) {
+    throw new Error("Create the ERPNext administrator from the setup screens. An unfinished attempt is not saved.");
+  }
   const fullName = String((form && form.fullName) || "").trim();
   const email = String((form && form.email) || "").trim();
   const password = String((form && form.password) || "");
@@ -906,12 +1094,167 @@ ipcMain.handle("retry", async () => {
   if (!runtime.proc || runtime.exited()) runtime.start();
   return snapshot();
 });
+function packagedDeb() {
+  return process.platform === "linux" && fs.existsSync("/opt/MySecureERP/mysecureerp");
+}
+
+ipcMain.handle("uninstall-info", () => {
+  const slots = realSlots(runtime.dataDir);
+  const off = encryptionOff(runtime.dataDir);
+  return {
+    encrypted: !off && slots.length > 0,
+    slots,
+    dataDir: runtime.dataDir,
+    appImage: process.env.APPIMAGE || "",
+    packaged: packagedDeb(),
+  };
+});
+
+ipcMain.handle("uninstall-run", async (_event, body) => {
+  const mode = body && body.mode === "app" ? "app" : "all";
+  if (mode === "all" && String((body && body.confirm) || "") !== "DELETE") {
+    throw new Error("Type DELETE to confirm. This cannot be undone.");
+  }
+  if (mode === "app" && !(body && body.confirmed)) {
+    throw new Error("Confirm that the application files should be removed. The books stay on this computer.");
+  }
+  const slots = realSlots(runtime.dataDir);
+  const encrypted = !encryptionOff(runtime.dataDir) && slots.length > 0;
+  if (mode === "all" && encrypted) {
+    await keyTool().proveUnlock({
+      method: body.method,
+      password: body.password,
+      phrase: body.phrase,
+      pin: body.pin,
+    });
+  }
+  if (runtime && typeof runtime.stop === "function") await runtime.stop();
+  const home = os.homedir();
+  const removed = [];
+  if (mode === "all") {
+    const roots = dataRoots(runtime.dataDir, process.env, home);
+    removed.push(...removeOwned(roots, roots, home));
+  } else if (packagedDeb()) {
+    const removedPackage = await new Promise((resolve) => {
+      const child = spawn(PACKAGE_ARGV[0], PACKAGE_ARGV.slice(1), { stdio: "ignore" });
+      child.on("error", () => resolve(false));
+      child.on("exit", (code) => resolve(code === 0));
+    });
+    if (!removedPackage) {
+      throw new Error("The package is still installed. Remove it with: sudo apt remove mysecureerp");
+    }
+  } else {
+    const files = appFiles({
+      home,
+      env: process.env,
+      appImage: process.env.APPIMAGE || "",
+      packaged: false,
+    });
+    removed.push(...removeOwned(files, files, home));
+  }
+  setTimeout(() => app.exit(0), 400);
+  return { removed, deb: packagedDeb() ? "sudo apt remove mysecureerp" : "" };
+});
+
+ipcMain.handle("security-state", async () => ({
+  encrypted: !encryptionOff(runtime.dataDir) && realSlots(runtime.dataDir).length > 0,
+  slots: await keyTool().slots(),
+}));
+async function abandonUnfinishedUpgrade() {
+  if (!runtime.dataDir || !encryptionOff(runtime.dataDir)) return;
+  const keysDir = path.join(runtime.dataDir, "keys");
+  for (const name of ["pending-phrase", "pending-quiz", "pending-fido"]) {
+    fs.rmSync(path.join(keysDir, name), { force: true });
+  }
+  for (const slot of realSlots(runtime.dataDir)) {
+    if (slot.type === "phrase") continue;
+    try { await keyTool().removeSlot(slot.id, false); } catch (err) { /* the books stay unencrypted */ }
+  }
+}
+
+ipcMain.handle("security-upgrade-begin", async (_event, body) => {
+  if (!encryptionOff(runtime.dataDir)) {
+    throw new Error("Encryption is already on. Change the password or the security keys from this screen.");
+  }
+  const method = body && body.method;
+  const password = String((body && body.password) || "");
+  const name = String((body && body.name) || "").trim();
+  const pin = String((body && body.pin) || "");
+  try {
+    if (method === "password") {
+      await keyTool().enrollPassphrase(password);
+    } else if (method === "key" || method === "both") {
+      if (!name) throw new Error("Give this security key a name.");
+      if (method === "both" && password.length < 8) {
+        throw new Error("Use at least 8 characters. This is not your computer's password.");
+      }
+      const probe = await keyTool().probe();
+      if (probe.hardware > 0 || pin) {
+        try {
+          await keyTool().holdFido(name, pin);
+        } catch (err) {
+          if (!(probe.simulated || probe.softAvailable)) throw err;
+          await keyTool().holdSoftFido(name);
+        }
+      } else if (probe.simulated || probe.softAvailable) {
+        await keyTool().holdSoftFido(name);
+      } else {
+        throw new Error(probe.message || "Plug in a security key and touch it.");
+      }
+      await keyTool().commitFido(method === "both" ? password : "");
+    } else {
+      throw new Error("Choose a password or a security key.");
+    }
+    return await keyTool().phraseStart();
+  } catch (err) {
+    await abandonUnfinishedUpgrade();
+    throw err;
+  }
+});
+ipcMain.handle("security-upgrade-finish", async (_event, answers) => {
+  await keyTool().phraseConfirm(answers || {});
+  await enableEncryptionInPlace();
+  return {
+    ok: true,
+    message: "The books on this computer are now encrypted. You can add or remove security keys at any time from File > Security.",
+  };
+});
+ipcMain.handle("security-upgrade-cancel", async () => {
+  await abandonUnfinishedUpgrade();
+  return { ok: true };
+});
 ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
-ipcMain.handle("security-passphrase", (_event, password) => keyTool().enrollPassphrase(password));
+ipcMain.handle("security-passphrase", async (_event, password) => {
+  const result = await keyTool().enrollPassphrase(password);
+  await enableEncryptionInPlace();
+  return result;
+});
+ipcMain.handle("security-phrase-pending", () => keyTool().phrasePending());
 ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
-ipcMain.handle("security-phrase-confirm", (_event, answers) => keyTool().phraseConfirm(answers || {}));
-ipcMain.handle("security-soft-key", (_event, label) => keyTool().enrollSoftFido(label));
+ipcMain.handle("security-phrase-confirm", async (_event, answers) => {
+  const result = await keyTool().phraseConfirm(answers || {});
+  await enableEncryptionInPlace();
+  return result;
+});
+ipcMain.handle("security-fido-pending", () => keyTool().fidoPending());
+ipcMain.handle("security-fido-hold", (_event, body) => keyTool().holdFido((body && body.label) || "", body && body.pin));
+ipcMain.handle("security-fido-hold-soft", (_event, body) => keyTool().holdSoftFido((body && body.label) || ""));
+ipcMain.handle("security-fido-commit", async (_event, body) => {
+  const result = await keyTool().commitFido(body && body.password);
+  await enableEncryptionInPlace();
+  return result;
+});
+ipcMain.handle("security-fido", async (_event, body) => {
+  const result = await keyTool().enrollFido(body && body.label, body && body.pin, body && body.password);
+  await enableEncryptionInPlace();
+  return result;
+});
+ipcMain.handle("security-soft-key", async (_event, body) => {
+  const result = await keyTool().enrollSoftFido(body && body.label, body && body.password);
+  await enableEncryptionInPlace();
+  return result;
+});
 ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));
 ipcMain.handle("security-seal", async (_event, folder) => {
   const target = folder || path.join(runtime.dataDir, "backups");
@@ -953,12 +1296,30 @@ ipcMain.on("menu-backup", () => {
   runBackup().then(broadcast);
 });
 
+function shutdown(reason) {
+  if (quitting) return;
+  quitting = true;
+  try {
+    wizard.note(`Closing (${reason}). The database is stopped, then the books are encrypted.`);
+  } catch (err) { /* the log is best-effort while exiting */ }
+  stopCloudAgent();
+  Promise.resolve()
+    .then(() => runtime.stop())
+    .then(() => sealBooks())
+    .catch((err) => {
+      try { wizard.note(`The books could not be sealed on exit: ${err.message || err}`); } catch (again) { /* ignore */ }
+    })
+    .finally(() => app.exit(0));
+}
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(signal, () => shutdown(signal));
+}
+
 app.on("before-quit", (event) => {
   if (quitting) return;
   event.preventDefault();
-  quitting = true;
-  stopCloudAgent();
-  runtime.stop().then(() => sealBooks()).finally(() => app.quit());
+  shutdown("window");
 });
 
 app.on("window-all-closed", () => {

@@ -19,6 +19,9 @@ const formError = document.getElementById("form-error");
 const errorCard = document.getElementById("error");
 const errorBody = document.getElementById("error-body");
 const desk = document.getElementById("desk");
+desk.addEventListener("did-fail-load", (event) => {
+  if (event.errorCode === -3) event.preventDefault();
+});
 const recoveryDialog = document.getElementById("recovery-dialog");
 const recoveryTitle = document.getElementById("recovery-title");
 const recoveryWarning = document.getElementById("recovery-warning");
@@ -100,44 +103,26 @@ function apply(snap) {
   statusBar.title = `${exact} Cloud ${cloudLabel}. ${lock}.`;
   const canBackup = snap.phase === "running" && backup.available && !backup.running;
   dialogBackup.disabled = !canBackup;
-  dialogBackup.textContent = backup.running ? "Backing up…" : "Back up now";
-  document.getElementById("backup-summary").textContent = backup.message || "";
-  document.getElementById("backup-detail").textContent = exact;
-  document.getElementById("backup-folder").textContent = snap.backupLocation || "—";
-  document.getElementById("cloud-detail").textContent = cloud.message || cloudLabel;
-  document.getElementById("dialog-sync").disabled = cloudLabel === "Not set up" || cloudLabel === "Syncing";
-  const recoveryWarningText = recovery.confirmed
-    ? (recovery.yubikeyCount ? `Recovery phrase confirmed. ${recovery.yubikeyCount} YubiKey${recovery.yubikeyCount === 1 ? "" : "s"} enrolled.` : "Recovery phrase confirmed on this computer.")
-    : "No recovery phrase has been confirmed yet.";
-  document.getElementById("recovery-detail").textContent = recoveryWarningText;
-  const history = document.getElementById("backup-history");
-  history.replaceChildren();
-  const rows = snap.backupHistory || [];
-  if (!rows.length) {
-    const empty = document.createElement("li");
-    empty.textContent = "No backups yet.";
-    history.appendChild(empty);
-  } else {
-    rows.forEach((row) => {
-      const item = document.createElement("li");
-      const name = document.createElement("span");
-      name.textContent = row.relative || row.name;
-      name.title = row.absolute || row.name;
-      const result = document.createElement("span");
-      result.className = "when";
-      result.textContent = row.result || "Saved";
-      item.append(name, result);
-      history.appendChild(item);
-    });
-  }
-  const unconfirmed = !recovery.confirmed;
-  if (!(snap.setup && snap.setup.active) && snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
+  dialogBackup.textContent = backup.running ? "Backing up…" : "Backup now";
+  const summary = document.getElementById("backup-summary");
+  if (summary) summary.textContent = exact;
+  const folder = document.getElementById("backup-folder");
+  if (folder) folder.textContent = snap.backupLocation || "—";
+  if (!(snap.setup && snap.setup.active) && snap.siteReady && recovery.required && !recoveryOffered && recoveryDialog.hidden) {
     recoveryOffered = true;
     openRecovery();
   }
 
   if (snap.setup && window.mysecureerpSetup) window.mysecureerpSetup.render(snap.setup);
-  if (snap.setup && snap.setup.active) return;
+  if (snap.setup && snap.setup.active) {
+    let current = "";
+    try { current = typeof desk.getURL === "function" ? desk.getURL() : ""; } catch (err) { current = ""; }
+    if (current && current !== "about:blank") {
+      loadedUrl = "";
+      desk.src = "about:blank";
+    }
+    return;
+  }
 
   const wizard = document.getElementById("wizard");
   if (snap.phase === "wizard" && window.safekeepbooksWizard) {
@@ -186,11 +171,12 @@ function apply(snap) {
     progressBody.textContent = snap.backendMessage || "";
   }
 
-  if (snap.phase === "running" && snap.webUrl && loadedUrl !== snap.webUrl + "/login") {
+  const setupBusy = snap.setup && snap.setup.active;
+  if (!setupBusy && snap.phase === "running" && snap.webUrl && loadedUrl !== snap.webUrl + "/login") {
     loadedUrl = snap.webUrl + "/login";
     desk.src = loadedUrl;
   }
-  if (snap.phase !== "running") loadedUrl = snap.phase === lastPhase ? loadedUrl : "";
+  if (snap.phase !== "running" || setupBusy) loadedUrl = snap.phase === lastPhase && !setupBusy ? loadedUrl : "";
   lastPhase = snap.phase;
 }
 
@@ -212,7 +198,10 @@ function closeBackupDialog() {
   back.focus();
 }
 
-statusBar.addEventListener("click", () => openBackupDialog());
+statusBar.addEventListener("click", () => {
+  if (document.body.classList.contains("setup-open")) return;
+  openBackupDialog();
+});
 document.getElementById("backup-close").addEventListener("click", () => closeBackupDialog());
 document.addEventListener("keydown", (event) => {
   if (backupDialog.hidden) return;
@@ -243,40 +232,19 @@ dialogBackup.addEventListener("click", async () => {
   } catch (err) {
     document.getElementById("backup-summary").textContent = err.message || "Backup failed";
     dialogBackup.disabled = false;
-    dialogBackup.textContent = "Back up now";
-  }
-});
-document.getElementById("dialog-sync").addEventListener("click", async () => {
-  const note = document.getElementById("sync-note");
-  note.hidden = true;
-  try {
-    apply(await window.logicethos.syncNow());
-  } catch (err) {
-    note.hidden = false;
-    note.textContent = err.message || "Cloud sync is not set up.";
+    dialogBackup.textContent = "Backup now";
   }
 });
 document.getElementById("backup-choose-folder").addEventListener("click", async () => {
   apply(await window.logicethos.chooseBackupFolder());
 });
 document.getElementById("backup-open-folder").addEventListener("click", () => window.logicethos.openBackupFolder());
-document.getElementById("dialog-restore").addEventListener("click", () => {
-  closeBackupDialog();
-  firstRun = "restore";
-  showRestoreStep("signin");
-  document.body.classList.add("restore-overlay");
-  applyLast();
-});
-document.getElementById("dialog-phrase").addEventListener("click", () => {
-  closeBackupDialog();
-  openRecovery();
-});
-document.getElementById("dialog-yubikey").addEventListener("click", async () => {
-  const note = document.getElementById("yubikey-note");
-  const result = await window.logicethos.probeYubikey();
-  note.hidden = false;
-  note.textContent = (result && result.message) || "No YubiKey responded. Plug in a FIDO2 key and try again. The recovery phrase still works.";
-});
+if (window.logicethos && window.logicethos.onOpenBackup) {
+  window.logicethos.onOpenBackup(() => {
+    if (document.body.classList.contains("setup-open")) return;
+    openBackupDialog();
+  });
+}
 
 setup.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -292,7 +260,7 @@ setup.addEventListener("submit", async (event) => {
     }));
   } catch (err) {
     formError.hidden = false;
-    formError.textContent = err.message || "Could not create the administrator";
+    formError.textContent = err.message || "Could not create the ERPNext administrator";
     button.disabled = false;
   }
 });

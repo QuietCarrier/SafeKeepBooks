@@ -39,6 +39,11 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(common["redis_cache"].endswith("/0"))
         self.assertIn("proxy_pass http://unix:/run/socketio.sock:;", bundle["nginx_conf"])
         self.assertIn("listen 127.0.0.1:18420", bundle["nginx_conf"])
+        self.assertEqual(common["db_host"], "127.0.0.1")
+        self.assertEqual(common["db_port"], 18422)
+        self.assertIn("port = 18422", cnf)
+        self.assertNotIn("3306", cnf)
+        self.assertNotIn("3306", json.dumps(common))
 
     def test_server_id_is_stable_across_renders(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,6 +96,84 @@ class ApplianceTests(unittest.TestCase):
         self.assertEqual(appliance.migration_action(True, None, "a|b|c"), "migrate")
         self.assertEqual(appliance.migration_action(True, "a|b|c", "a|b|c"), "none")
         self.assertEqual(appliance.migration_action(True, "old", "a|b|c"), "migrate")
+
+    def test_new_site_writes_apps_txt_before_bench(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            sites = data / "sites"
+            bench = data / "bench"
+            (bench / "apps" / "frappe").mkdir(parents=True)
+            (bench / "apps" / "erpnext").mkdir()
+            (data / "secrets").mkdir()
+            (data / "secrets" / "mariadb-root-password").write_text("secret\n")
+            sites.mkdir()
+            (sites / "common_site_config.json").write_text('{"db_port": 18422}\n')
+            (data / "setup-request.json").write_text(json.dumps({
+                "fullName": "Administrator",
+                "email": "admin@localhost",
+                "password": "correct-horse",
+            }))
+            edition = data / "edition.json"
+            edition.write_text(json.dumps({"site": {"name": "frontend"}}))
+            seen = {}
+
+            def fake_run(cmd, log_path, **kwargs):
+                seen["apps"] = (sites / "apps.txt").read_text().split()
+                seen["cmd"] = cmd[0]
+                raise RuntimeError("stop-after-bench")
+
+            original_run = appliance.run_cmd
+            original_bench = appliance.BENCH
+            original_sql = appliance.mariadb_exec
+            appliance.run_cmd = fake_run
+            appliance.BENCH = bench
+            appliance.mariadb_exec = lambda *_args, **_kwargs: None
+            try:
+                with self.assertRaisesRegex(RuntimeError, "stop-after-bench"):
+                    appliance.run_setup(data, sites, edition)
+            finally:
+                appliance.run_cmd = original_run
+                appliance.BENCH = original_bench
+                appliance.mariadb_exec = original_sql
+        self.assertEqual(seen["cmd"], "bench")
+        self.assertEqual(seen["apps"], ["frappe", "erpnext"])
+
+    def test_login_password_is_passed_unchanged_and_not_written_into_the_script(self):
+        password = "p@ss 'w0rd\" $ \\ üñícode"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            sites = data / "sites" / "frontend"
+            sites.mkdir(parents=True)
+            (sites / "site_config.json").write_text("{}\n")
+            (data / "generated").mkdir()
+            (data / "generated" / "ports.json").write_text('{"webUrl": "http://127.0.0.1:18420"}\n')
+            captured = {}
+
+            def fake_run(cmd, log_path, **kwargs):
+                captured["cmd"] = cmd
+                captured["env"] = kwargs.get("extra_env")
+                captured["script"] = cmd[-1] if cmd else ""
+
+            original = appliance.run_cmd
+            appliance.run_cmd = fake_run
+            try:
+                appliance.apply_admin_profile(
+                    data / "sites",
+                    "frontend",
+                    {"site": {"country": "United Kingdom"}},
+                    "Stuart",
+                    "Stuart@Stu.org.uk",
+                    password,
+                )
+            finally:
+                appliance.run_cmd = original
+        profile = json.loads(captured["env"]["LOGICETHOS_PROFILE"])
+        self.assertEqual(profile["password"], password)
+        self.assertEqual(profile["email"], "Stuart@Stu.org.uk")
+        self.assertNotIn(password, captured["script"])
+        self.assertIn("update_password", captured["script"])
+        self.assertIn('frappe.get_doc("User", "Administrator")', captured["script"])
+        self.assertNotIn("user.email = profile", captured["script"])
 
     def test_prune_keeps_newest_groups(self):
         with tempfile.TemporaryDirectory() as tmp:

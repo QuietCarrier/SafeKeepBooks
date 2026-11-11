@@ -6,7 +6,7 @@ MySecureERP, built on ERPNext, has three modes. A customer can start on the firs
 2. **Local, synchronised.** The books still run on this computer. An encrypted copy is stored on a server Logic Ethos runs. The server cannot read it. This is the zero-knowledge sync already sketched in `ARCHITECTURE.md`.
 3. **Multi-user, server-assisted.** Several people work in the same company at once, and the ERPNext process runs on a server we operate. This is a product we intend to sell. It is not zero-knowledge. The section on mode 3 says exactly what that means.
 
-ERPNext already has its own login. That login is the name, email and password on the "Create your MySecureERP login" screen. It lets someone into the desk. It does not encrypt anything. If we ask for another secret, that secret is for encryption: a strong passphrase, a YubiKey or other FIDO2 key, a passkey, or the 24-word recovery phrase. Several people can each hold their own key, the way a password manager lets more than one person open the same vault with different keys.
+ERPNext already has its own login. That login is the name, email and password on the "Create your ERPNext login" screen. It lets someone into the desk. It does not encrypt anything. If we ask for another secret, that secret is for encryption: a strong passphrase, a YubiKey or other FIDO2 key, a passkey, or the 24-word recovery phrase. Several people can each hold their own key, the way a password manager lets more than one person open the same vault with different keys.
 
 Unlocking at app start is a different step from the ERPNext login. The app unwraps the data key first, then the desk asks for the ERPNext user. In the setup window the ERPNext login screen stays as it is. A later screen, **Protect your books**, creates the encryption slots.
 
@@ -86,6 +86,8 @@ No MariaDB option turns on data-at-rest encryption. There is no `innodb_encrypt_
 ## Mode 1: local, and an SD card
 
 The threat we can close without root is a stolen or copied disk while the app is not running. While the app is running, MariaDB and ERPNext have to see plaintext. Encryption at rest does not stop the person sitting at the logged-in laptop. The bubblewrap sandbox is not a boundary against that person.
+
+What the laptop app does today: `secrets/`, `sites/`, `mariadb/` and `backups/` are sealed with the data key when MySecureERP exits, and opened again on the next start before MariaDB launches. The plaintext window is the time the app is intentionally running. Closing the window, quitting, SIGTERM, SIGINT, SIGHUP and a desktop logout all stop the supervisor and then seal. The supervisor is started with `PR_SET_PDEATHSIG`, so if the app is killed outright the database processes die with it. They can still leave plaintext behind, because a kill does not get to run the seal. The next start notices that, writes it in the installer log, seals the leftover files, and only then opens them if the books are actually going to run. A copy taken during that window, or while the app is open, is readable. There is no smaller window that still lets MariaDB run.
 
 ### Proposed approach
 
@@ -167,13 +169,29 @@ Nothing in an upgrade deletes the data directory. A move is finished only after 
 
 **Revoke during any mode.** Follow the rotation steps above. A mode 3 guest must be given the new data key the same way it was given the old one (attestation, then release). Old hub objects are deleted only after the new generation is on the hub and the guest is open.
 
+## Unlock from a phone
+
+Not built. The owner wants an unlock that uses a smartphone and a QR code. Two different mechanisms get talked about as if they were the same thing. They are not.
+
+**(a) FIDO2 hybrid transport.** The phone is a passkey authenticator. The computer shows a QR code (CTAP 2.2 hybrid, formerly caBLE). The phone scans it, the two devices speak Bluetooth Low Energy, and the phone performs a WebAuthn assertion. Chrome, Edge and Safari already do this for passkeys. Electron can use it only where Chromium's WebAuthn stack can reach a platform authenticator or a hybrid authenticator:
+
+- Windows: Chromium uses the Windows WebAuthn API, which does hybrid QR with a phone. Electron's `navigator.credentials` can reach that on a current Electron.
+- Mac: Chromium uses the system passkey UI, including hybrid QR, on recent macOS. Electron can reach it the same way.
+- Linux: Chromium's hybrid support is behind the platform authenticator, and on Linux that stack is incomplete. `chrome://flags` and recent Chrome builds have had hybrid behind a flag or missing the Bluetooth side. Electron on Linux should not be treated as able to show a working phone QR until that Chromium build, on that distro, completes a hybrid assertion. A YubiKey over USB is the Linux path that exists today.
+
+Hybrid still has to produce a 32-byte hmac-secret (or an equivalent PRF output) to wrap our data key. A passkey assertion that only signs a challenge does not unlock the books. The `hmac-secret` extension over hybrid is not something we have seen shipping in the phone authenticators, and the PRF extension is a newer, separate option. Until a phone authenticator returns that secret, hybrid QR unlocks a website login and does not unwrap the data key.
+
+**(b) Our own companion app.** The phone runs a small app we ship. Pairing shows a QR code that contains an ephemeral X25519 public key and a pairing id, nothing that is itself a slot. The phone generates the slot secret, wraps it to that ephemeral key, and sends the ciphertext back. After pairing, the phone holds one key slot. An unlock is an approval on the phone: the computer shows a new QR (or the phone sees the request on the LAN), the phone unwraps its copy of the slot secret, and returns a wrap of the data key for this request only. The relay is either the local network, when both devices can see each other, or our server carrying ciphertext it cannot open. The server never holds the slot secret or the data key. This works the same on Linux, Windows and Mac because it does not depend on Chromium's WebAuthn stack. It does mean a second app, a pairing ceremony, and a phone that can be lost (the recovery phrase still exists for that).
+
+(a) is the standard passkey QR, and it is the one people expect, but it does not yet give us an encryption key on Linux and it may not give us hmac-secret from the phone at all. (b) is more software for us to write, and it is the one that actually unlocks the books from a phone. Neither is in this build.
+
 ## Setup screens
 
 Order, once this is built:
 
 1. Welcome, then download, verify and install. Unchanged.
-2. **Create your MySecureERP login.** Unchanged. Name, email, password, confirm, strength hint. Copy stays as it is: this is the ERPNext user, stored on this computer, not the computer's password.
-3. **Protect your books.** New. Creates the data key and at least the recovery phrase, and offers a passphrase, a YubiKey or other FIDO2 key, and a passkey. Explains that any one of these opens the books, and that losing every one of them means nobody can, including Logic Ethos. Per-person keys can be added later from the same screen. This screen does not ask for sudo.
+2. **Create your ERPNext login.** Name, email, password, confirm. This is the ERPNext administrator account. It is separate from the encryption password.
+3. **Encryption.** One choice: No encryption, Password, or Security key. No encryption continues straight on, and the books stay in the clear until encryption is turned on later from Security settings. Turning it on encrypts the existing files. The security key page only asks for the key to be inserted and touched. The password page is next: required after Password, optional after a key. A password added after a key means both are required. The recovery phrase is the page after that, and the three-word check is the page after the words. No encryption skips both. The phrase cannot be removed. It can be replaced from Security settings, which is available after setup from the status-bar menu. This screen does not ask for sudo.
 4. Done.
 
 On a later launch, if `device.key` is present and the encrypted volume (or the current plaintext tree, until mode 1 encryption ships) opens, the app does not ask again. If `device.key` is missing, it asks for any other slot, then the ERPNext login. Those two prompts are never the same form.

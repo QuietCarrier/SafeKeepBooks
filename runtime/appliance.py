@@ -110,7 +110,15 @@ def run_cmd(
             stderr=subprocess.STDOUT,
         )
     if completed.returncode != 0:
-        raise RuntimeError(f"Command failed ({completed.returncode}): {display}. See {log_path}")
+        detail = ""
+        try:
+            lines = [line.strip() for line in log_path.read_text(errors="replace").splitlines() if line.strip()]
+            detail = lines[-1][:300] if lines else ""
+        except OSError:
+            detail = ""
+        if detail:
+            detail = f" {detail}."
+        raise RuntimeError(f"Command failed ({completed.returncode}): {display}.{detail} See {log_path}")
 
 
 def sql_quote(value: str) -> str:
@@ -256,7 +264,7 @@ def cleanup_partial_site(data: Path, sites: Path, site: str) -> None:
         shutil.rmtree(site_dir)
 
 
-def apply_admin_profile(sites: Path, site: str, edition: dict, full_name: str, email: str) -> None:
+def apply_admin_profile(sites: Path, site: str, edition: dict, full_name: str, email: str, password: str) -> None:
     site_cfg = site_config_path(sites, site)
     cfg = json.loads(site_cfg.read_text())
     cfg["developer_mode"] = 0
@@ -264,9 +272,13 @@ def apply_admin_profile(sites: Path, site: str, edition: dict, full_name: str, e
     if ports.get("webUrl"):
         cfg["host_name"] = ports["webUrl"]
     site_cfg.write_text(json.dumps(cfg, indent=2) + "\n")
+    # Frappe logs in by the User document name. For everyone except the
+    # built-in Administrator, that name is the email address. Changing
+    # Administrator.email does not create a login for that address.
     profile = {
         "fullName": full_name,
         "email": email,
+        "password": password,
         "country": edition.get("site", {}).get("country", "United Kingdom"),
         "timeZone": edition.get("site", {}).get("timeZone", "Europe/London"),
         "language": edition.get("site", {}).get("language", "en"),
@@ -274,13 +286,53 @@ def apply_admin_profile(sites: Path, site: str, edition: dict, full_name: str, e
     script = r"""
 import json, os
 import frappe
+from frappe.utils.password import update_password
+
 frappe.init(site=os.environ["LOGICETHOS_SITE"], sites_path=os.environ["LOGICETHOS_SITES"])
 frappe.connect()
+frappe.set_user("Administrator")
 profile = json.loads(os.environ["LOGICETHOS_PROFILE"])
-user = frappe.get_doc("User", "Administrator")
-user.email = profile["email"]
-user.first_name = profile["fullName"]
-user.save(ignore_permissions=True)
+email = str(profile["email"]).strip().lower()
+password = str(profile["password"])
+full_name = str(profile.get("fullName") or "Administrator").strip() or "Administrator"
+if not email or not password:
+    raise SystemExit("missing login")
+
+roles = ["System Manager"]
+admin = frappe.get_doc("User", "Administrator")
+for row in admin.roles:
+    if row.role and row.role not in roles:
+        roles.append(row.role)
+if (admin.email or "").strip().lower() == email:
+    admin.email = "admin@example.com"
+    admin.flags.no_welcome_mail = True
+    admin.save(ignore_permissions=True)
+if frappe.db.exists("User", email):
+    user = frappe.get_doc("User", email)
+    user.enabled = 1
+    user.user_type = "System User"
+    user.send_welcome_email = 0
+    user.first_name = full_name
+    held = {row.role for row in user.roles}
+    for role in roles:
+        if role not in held:
+            user.append("roles", {"role": role})
+    user.flags.no_welcome_mail = True
+    user.save(ignore_permissions=True)
+else:
+    user = frappe.get_doc({
+        "doctype": "User",
+        "email": email,
+        "first_name": full_name,
+        "enabled": 1,
+        "user_type": "System User",
+        "send_welcome_email": 0,
+        "roles": [{"role": role} for role in roles],
+    })
+    user.flags.no_welcome_mail = True
+    user.insert(ignore_permissions=True)
+update_password(email, password)
+update_password("Administrator", password)
 try:
     frappe.db.set_single_value("System Settings", "country", profile["country"])
     frappe.db.set_single_value("System Settings", "time_zone", profile["timeZone"])
@@ -289,6 +341,7 @@ except Exception as exc:
     print("system settings not updated:", exc)
 frappe.db.commit()
 print("administrator-updated")
+print("login-id", email)
 """
     env = {
         "LOGICETHOS_SITE": site,
@@ -301,6 +354,7 @@ print("administrator-updated")
     run_cmd(
         [str(BENCH / "env" / "bin" / "python"), "-c", script],
         log_path,
+        redacted=True,
         extra_env=env,
         cwd=sites,
     )
@@ -330,7 +384,7 @@ def run_setup(data: Path, sites: Path, edition_path: Path) -> None:
         write_state(
             data,
             "creating-site",
-            "Creating the administrator and loading ERPNext. This takes a few minutes and only happens once.",
+            "Create ERPNext administrator. This takes a few minutes and only happens once.",
         )
         request_path = data / "setup-request.json"
         if not request_path.is_file():
@@ -357,6 +411,9 @@ def run_setup(data: Path, sites: Path, edition_path: Path) -> None:
         db_port = str(common.get("db_port") or "")
         if not db_port:
             raise RuntimeError("MariaDB port is not configured")
+        prepare_sites(data, sites)
+        if not (sites / "apps.txt").is_file():
+            raise RuntimeError("sites/apps.txt was not written. bench cannot see the installed apps.")
         cleanup_partial_site(data, sites, site)
         log_path = data / "logs" / "setup.log"
         run_cmd(
@@ -387,7 +444,7 @@ def run_setup(data: Path, sites: Path, edition_path: Path) -> None:
             redacted=True,
         )
         ensure_tcp_db_user(data, sites, site)
-        apply_admin_profile(sites, site, edition, full_name, email)
+        apply_admin_profile(sites, site, edition, full_name, email, password)
         (sites / "currentsite.txt").write_text(site + "\n")
         write_marker(data)
         # new-site can rewrite common_site_config; put our ports and redis URLs back.

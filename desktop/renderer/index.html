@@ -21,8 +21,8 @@
       </div>
       <p id="setup-welcome-error" class="form-error" hidden></p>
       <div class="row">
-        <button id="setup-continue" type="button">Continue</button>
         <button id="setup-change" type="button" class="link">Change location</button>
+        <button id="setup-continue" type="button">Continue</button>
       </div>
       <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
     </section>
@@ -41,47 +41,87 @@
       <div class="row">
         <button id="setup-retry" type="button" hidden>Try again</button>
       </div>
-      <div class="setup-log-head">
-        <span>Details</span>
-        <button id="setup-copy" type="button" class="ghost">Copy log</button>
-      </div>
-      <pre id="setup-log" class="setup-log" tabindex="0"></pre>
     </section>
     <section id="setup-protect" class="card wide" hidden>
       <p class="eyebrow">Protect your books</p>
-      <h1>How should this computer unlock?</h1>
-      <p class="lede">This is separate from the login you will use inside the books. Pick at least one way to unwrap the encryption key. You can add more later.</p>
-      <div id="security-cards" class="choices"></div>
-      <div id="protect-password" hidden>
-        <label>Encryption passphrase <input id="protect-pass" type="password" autocomplete="new-password" minlength="8" /></label>
-        <label>Confirm passphrase <input id="protect-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+      <h1 id="protect-title">Encryption</h1>
+      <p id="protect-lead" class="lede">This is separate from the ERPNext login. Pick one.</p>
+      <div id="protect-choose">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="encrypt" id="encrypt-none" value="none" />
+            <strong>No encryption</strong>
+            <span>Leave the books readable on this computer.</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="encrypt" id="encrypt-password" value="password" checked />
+            <strong>Password</strong>
+            <span>Unlock the books by typing a passphrase. It is not the ERPNext login, and it is not your computer's password.</span>
+          </label>
+          <label class="choice choice-key">
+            <input type="radio" name="encrypt" id="encrypt-key" value="key" />
+            <strong>Security key</strong>
+            <span>A USB key. You plug it in and touch it.</span>
+            <svg class="key-drawing" viewBox="0 0 88 40" aria-hidden="true">
+              <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+              <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+              <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+              <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+              <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+              <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </label>
+        </div>
+        <p class="fine">Passwords and security keys can be added or removed later, after setup. Encryption can be turned on later from Security settings.</p>
+      </div>
+      <div id="protect-password-page" hidden>
+        <label>Encryption passphrase <input id="protect-pass" type="password" name="mse-protect-pass" autocomplete="off" minlength="8" /></label>
+        <label>Confirm passphrase <input id="protect-pass2" type="password" name="mse-protect-pass2" autocomplete="off" minlength="8" /></label>
         <p id="protect-strength" class="fine">Use at least 8 characters. This is not your computer's password.</p>
       </div>
-      <div id="protect-phrase" hidden>
-        <p class="lede">Write these 24 words down. They are the recovery seed. MySecureERP cannot reset them.</p>
+      <div id="protect-key-page" hidden>
+        <svg class="key-hero" viewBox="0 0 88 40" aria-hidden="true">
+          <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+          <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+          <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+        <label>Name for this key <input id="protect-key-name" autocomplete="off" required /></label>
+        <p class="fine">The name is shown in the list of keys and is used when you remove one.</p>
+        <p id="protect-key-note" class="fine"></p>
+        <div id="protect-pin" hidden>
+          <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
+          <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the ERPNext login.</p>
+        </div>
+      </div>
+      <div id="protect-words-page" hidden>
         <ol id="protect-words" class="phrase"></ol>
+      </div>
+      <div id="protect-quiz-page" hidden>
         <div id="protect-quiz"></div>
       </div>
-      <p id="protect-note" class="fine"></p>
       <p id="setup-protect-error" class="form-error" hidden></p>
       <div class="row">
+        <button id="protect-skip" type="button" class="ghost" hidden>Continue without a password</button>
+        <button id="protect-back" type="button" class="ghost" hidden>Back</button>
         <button id="protect-next" type="button">Continue</button>
-        <button id="protect-settings" type="button" class="ghost">Security settings</button>
       </div>
     </section>
     <form id="setup-login" class="card wide" hidden>
       <p class="eyebrow">MySecureERP</p>
-      <h1>Create your MySecureERP login</h1>
-      <p class="lede">This is the password you will use to sign in to your books. It is stored only on this computer. It is not your computer's password.</p>
-      <label>Your name <input id="login-name" autocomplete="name" value="Administrator" required /></label>
-      <label>Email address <input id="login-email" type="email" autocomplete="username" value="admin@localhost" required /></label>
-      <label>Password <input id="login-password" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <h1>Create your ERPNext login</h1>
+      <p class="lede">This is the administrator account you'll use to sign in to ERPNext. It's separate from your encryption password.</p>
+      <label>Your name <input id="login-name" name="mse-login-name" autocomplete="off" value="Administrator" required /></label>
+      <label>Email address <input id="login-email" name="mse-login-email" type="email" autocomplete="off" value="admin@example.com" required /></label>
+      <label>Password <input id="login-password" name="mse-login-password" type="password" autocomplete="off" minlength="8" required /></label>
       <p id="login-strength" class="fine">Use at least 8 characters.</p>
-      <label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <label>Confirm password <input id="login-confirm" name="mse-login-confirm" type="password" autocomplete="off" minlength="8" required /></label>
       <p id="setup-login-error" class="form-error" hidden></p>
       <div class="row">
-        <button id="setup-login-submit" type="submit">Create login</button>
-        <button id="login-security" type="button" class="ghost">Security settings</button>
+        <button id="setup-login-back" type="button" class="ghost">Back</button>
+        <button id="setup-login-submit" type="submit">Next</button>
       </div>
     </form>
     <form id="setup-recovery" class="card wide" hidden>
@@ -97,13 +137,23 @@
     </form>
     <section id="setup-done" class="card wide" hidden>
       <p class="eyebrow">MySecureERP</p>
-      <h1>Your books are on this computer</h1>
-      <p class="lede">ERPNext was downloaded from Frappe's official source and checked before it was unpacked. Your login stays on this computer.</p>
+      <h1>Installation Complete</h1>
+      <p class="lede">ERPNext was downloaded from Frappe's official source and checked before it was unpacked. Your ERPNext login stays on this computer.</p>
       <div class="row">
-        <button id="setup-open" type="button">Open my books</button>
+        <button id="setup-open" type="button">Start</button>
       </div>
       <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
     </section>
+    <div id="setup-log-panel">
+      <div class="setup-log-head">
+        <span>Details</span>
+        <span class="row">
+          <button id="setup-log-expand" type="button" class="ghost">Expand</button>
+          <button id="setup-copy" type="button" class="ghost">Copy log</button>
+        </span>
+      </div>
+      <pre id="setup-log" class="setup-log" tabindex="0"></pre>
+    </div>
   </section>
   <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
     <span id="status-dot" class="status-dot dot-red" aria-hidden="true"></span>
@@ -173,16 +223,16 @@
       </section>
       <form id="setup" class="card" hidden>
         <p class="eyebrow">Logic Ethos Ltd</p>
-        <h1>Create the administrator</h1>
+        <h1>Create ERPNext administrator</h1>
         <p class="lede">This account lives on this computer. Logic Ethos does not receive a copy of your books.</p>
         <label>Your name <input id="full-name" name="fullName" autocomplete="name" required /></label>
         <label>Email address <input id="email" name="email" type="email" autocomplete="username" required /></label>
         <label>Password <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
         <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
         <p id="form-error" class="form-error" hidden></p>
-        <div class="row">
-          <button id="create" type="submit">Create administrator</button>
+        <div class="row wizard-actions">
           <button id="setup-back" type="button" class="ghost">Back</button>
+          <button id="create" type="submit">Next</button>
         </div>
         <p class="fine">ERPNext will then ask for your company, financial year and chart of accounts. Choose United Kingdom when it asks. The first load takes a few minutes.</p>
       </form>
@@ -198,26 +248,161 @@
     </section>
     <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
   </main>
+  <div id="uninstall-dialog" class="recovery-dialog" hidden>
+    <div class="card wide" role="dialog" aria-labelledby="uninstall-title">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">MySecureERP</p>
+          <h1 id="uninstall-title">Uninstall MySecureERP</h1>
+        </div>
+        <button id="uninstall-close" type="button" class="ghost">Close</button>
+      </div>
+      <p class="lede">This only touches MySecureERP's own files. Other programs, including a Docker copy of ERPNext or MariaDB, are left alone.</p>
+      <label class="choice">
+        <input type="radio" name="uninstall-mode" id="uninstall-app" value="app" checked />
+        <strong>Remove the app only</strong>
+        <span>Delete the application, its menu entry and its icon. The books, database and keys stay where they are.</span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="uninstall-mode" id="uninstall-all" value="all" />
+        <strong>Delete everything</strong>
+        <span>Permanently delete the books, database, keys, backups, downloaded images, configuration and logs in this data folder. This is destructive and cannot be undone.</span>
+      </label>
+      <p id="uninstall-deb" class="warning" hidden></p>
+      <div id="uninstall-proof" hidden>
+        <p class="lede">These books are encrypted. Unlock them with a password, a security key, or the recovery phrase before they can be deleted.</p>
+        <label>Method
+          <select id="uninstall-method">
+            <option value="passphrase">Password</option>
+            <option value="fido">Security key</option>
+            <option value="phrase">Recovery phrase</option>
+          </select>
+        </label>
+        <label id="uninstall-password-label">Password <input id="uninstall-password" type="password" autocomplete="current-password" /></label>
+        <label id="uninstall-phrase-label" hidden>Recovery phrase <textarea id="uninstall-phrase" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+        <label id="uninstall-pin-label" hidden>Security key PIN, if it has one <input id="uninstall-pin" type="password" autocomplete="off" /></label>
+      </div>
+      <div id="uninstall-type" hidden>
+        <p class="warning danger">Delete everything is destructive and cannot be undone. Type DELETE to confirm.</p>
+        <label>Confirmation <input id="uninstall-confirm" autocomplete="off" spellcheck="false" /></label>
+      </div>
+      <label id="uninstall-keep" class="check">
+        <input id="uninstall-keep-check" type="checkbox" />
+        Remove the application files. The books stay on this computer.
+      </label>
+      <p id="uninstall-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="uninstall-cancel" type="button" class="ghost">Cancel</button>
+        <button id="uninstall-go" type="button">Uninstall</button>
+      </div>
+    </div>
+  </div>
   <div id="security-dialog" class="recovery-dialog" hidden>
     <div class="card wide" role="dialog" aria-labelledby="security-title">
       <div class="dialog-head">
         <div>
           <p class="eyebrow">Security</p>
-          <h1 id="security-title">Keys that open your books</h1>
+          <h1 id="security-title">Encryption</h1>
         </div>
         <button id="security-close" type="button" class="ghost">Close</button>
       </div>
-      <p class="lede">Each row is one way to unwrap the same encryption key. Add a second security key so a lost one is not the end of the books.</p>
-      <ul id="security-slot-list" class="wizard-list"></ul>
-      <p id="security-error" class="form-error" hidden></p>
-      <div class="row">
-        <button id="security-add-pass" type="button">Add a password</button>
-        <button id="security-add-key" type="button">Add a security key</button>
-        <button id="security-add-phrase" type="button" class="ghost">Create a recovery phrase</button>
+      <div id="security-upgrade">
+        <p id="security-upgrade-lead" class="lede">This is separate from the ERPNext login. Pick one.</p>
+        <div id="security-up-choose">
+          <div class="choices">
+            <label class="choice">
+              <input type="radio" name="security-encrypt" id="up-encrypt-none" value="none" />
+              <strong>No encryption</strong>
+              <span>Leave the books readable on this computer.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="security-encrypt" id="up-encrypt-password" value="password" />
+              <strong>Password</strong>
+              <span>Unlock the books by typing a passphrase. It is not the ERPNext login, and it is not your computer's password.</span>
+            </label>
+            <label class="choice choice-key">
+              <input type="radio" name="security-encrypt" id="up-encrypt-key" value="key" />
+              <strong>Security key</strong>
+              <span>A USB key. You plug it in and touch it.</span>
+              <svg class="key-drawing" viewBox="0 0 88 40" aria-hidden="true">
+                <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+                <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+                <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </label>
+          </div>
+        </div>
+        <div id="security-up-password" hidden>
+          <label>Encryption passphrase <input id="security-up-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm passphrase <input id="security-up-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        </div>
+        <div id="security-up-key" hidden>
+          <svg class="key-hero" viewBox="0 0 88 40" aria-hidden="true">
+            <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+            <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+            <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <label>Name for this key <input id="security-up-key-name" autocomplete="off" required /></label>
+          <p class="fine">The name is shown in the list of keys and is used when you remove one.</p>
+          <label>Security key PIN, if it has one <input id="security-up-pin" type="password" autocomplete="off" /></label>
+        </div>
+        <div id="security-up-keypass" hidden>
+          <label>Password for this key <input id="security-up-key-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm password <input id="security-up-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+          <p class="fine">Leave this blank to continue with the key alone. If you set a password, both the key and the password are required.</p>
+        </div>
+        <div id="security-up-words" hidden>
+          <ol id="security-up-word-list" class="phrase"></ol>
+        </div>
+        <div id="security-up-quiz" hidden>
+          <div id="security-up-quiz-fields"></div>
+        </div>
+        <div id="security-up-progress" hidden>
+          <p class="lede">The database is stopped, the books are encrypted, then they are opened again.</p>
+          <div class="barber" aria-hidden="true"></div>
+        </div>
+        <div id="security-up-done" hidden>
+          <p id="security-up-done-text" class="lede"></p>
+        </div>
+        <p id="security-up-error" class="form-error" hidden></p>
+        <div class="row">
+          <button id="security-up-skip" type="button" class="ghost" hidden>Continue without a password</button>
+          <button id="security-up-back" type="button" class="ghost" hidden>Back</button>
+          <button id="security-up-next" type="button">Next</button>
+        </div>
       </div>
-      <div id="security-extra" hidden>
-        <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" /></label>
-        <button id="security-pass-save" type="button">Save password</button>
+      <div id="security-manage" hidden>
+        <p class="lede">Change the encryption password, or add and remove security keys. Each key needs a name. The recovery phrase stays. It can be replaced, and it cannot be removed.</p>
+        <ul id="security-slot-list" class="wizard-list"></ul>
+        <h2>Change password</h2>
+        <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+        <label>Confirm passphrase <input id="security-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        <button id="security-pass-save" type="button">Change password</button>
+        <h2>Add a security key</h2>
+        <label>Name for this key <input id="security-key-name" autocomplete="off" required /></label>
+        <p class="lede">Also require a password with this key?</p>
+        <label class="check"><input type="radio" name="security-key-also" id="security-key-also-no" checked /> No</label>
+        <label class="check"><input type="radio" name="security-key-also" id="security-key-also-yes" /> Yes</label>
+        <div id="security-key-pass" hidden>
+          <label>Password for this key <input id="security-key-pass-value" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm password <input id="security-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        </div>
+        <label>Security key PIN, if it has one <input id="security-pin-value" type="password" autocomplete="off" /></label>
+        <button id="security-key-enrol" type="button">Add key</button>
+        <div id="security-phrase" hidden>
+          <p class="lede">Write these 24 words down. This replaces the previous recovery phrase. The old phrase will no longer open the books.</p>
+          <ol id="security-words" class="phrase"></ol>
+          <div id="security-quiz"></div>
+          <button id="security-phrase-save" type="button">I wrote it down</button>
+        </div>
+        <p id="security-error" class="form-error" hidden></p>
+        <button id="security-add-phrase" type="button" class="ghost">Replace recovery phrase</button>
       </div>
     </div>
   </div>
@@ -230,39 +415,26 @@
         </div>
         <button id="backup-close" type="button" class="ghost">Close</button>
       </div>
-      <p id="backup-summary" class="lede"></p>
       <section class="dialog-section">
-        <h2>This computer</h2>
-        <p id="backup-detail" class="fine"></p>
+        <h2>Backup now</h2>
+        <p class="lede">Save a backup on this computer, for example to a chosen folder or an SD card.</p>
+        <p id="backup-summary" class="fine"></p>
         <p class="fine">Folder <span id="backup-folder">—</span></p>
         <div class="row">
-          <button id="dialog-backup" type="button">Back up now</button>
-          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
           <button id="backup-choose-folder" type="button" class="ghost">Choose folder</button>
+          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
+          <button id="dialog-backup" type="button">Backup now</button>
         </div>
       </section>
       <section class="dialog-section">
-        <h2>Recent backups</h2>
-        <ul id="backup-history" class="history"></ul>
+        <h2>Encrypted realtime cloud backup</h2>
+        <p id="backup-cloud-note" class="lede">This option is not available yet. This build can store a cloud status file, and it can mark that file as syncing when a pairing file is already on disk. It does not encrypt or upload the books, and it does not start a sync process. Still to build: signing in and pairing this computer, encrypting the database, binlog and files on this computer before they leave, and a process that keeps that encrypted copy up to date.</p>
+        <button id="backup-cloud" type="button" disabled>Encrypted realtime cloud backup</button>
       </section>
       <section class="dialog-section">
-        <h2>Cloud</h2>
-        <p id="cloud-detail" class="fine"></p>
-        <div class="row">
-          <button id="dialog-sync" type="button">Sync to cloud now</button>
-          <button id="dialog-restore" type="button" class="ghost">Restore from cloud</button>
-        </div>
-        <p id="sync-note" class="form-error" hidden></p>
-      </section>
-      <section class="dialog-section">
-        <h2>Recovery key</h2>
-        <p id="recovery-detail" class="fine"></p>
-        <p class="fine">If you lose the recovery phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
-        <div class="row">
-          <button id="dialog-phrase" type="button">Recovery phrase</button>
-          <button id="dialog-yubikey" type="button" class="ghost">YubiKey</button>
-        </div>
-        <p id="yubikey-note" class="form-error" hidden></p>
+        <h2>Upgrade to Confidential Cloud Service</h2>
+        <p class="lede">Coming soon.</p>
+        <button id="backup-confidential" type="button" disabled>Coming soon</button>
       </section>
     </div>
   </div>
