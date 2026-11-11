@@ -138,6 +138,43 @@ class ApplianceTests(unittest.TestCase):
         self.assertEqual(seen["cmd"], "bench")
         self.assertEqual(seen["apps"], ["frappe", "erpnext"])
 
+    def test_login_password_is_passed_unchanged_and_not_written_into_the_script(self):
+        password = "p@ss 'w0rd\" $ \\ üñícode"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            sites = data / "sites" / "frontend"
+            sites.mkdir(parents=True)
+            (sites / "site_config.json").write_text("{}\n")
+            (data / "generated").mkdir()
+            (data / "generated" / "ports.json").write_text('{"webUrl": "http://127.0.0.1:18420"}\n')
+            captured = {}
+
+            def fake_run(cmd, log_path, **kwargs):
+                captured["cmd"] = cmd
+                captured["env"] = kwargs.get("extra_env")
+                captured["script"] = cmd[-1] if cmd else ""
+
+            original = appliance.run_cmd
+            appliance.run_cmd = fake_run
+            try:
+                appliance.apply_admin_profile(
+                    data / "sites",
+                    "frontend",
+                    {"site": {"country": "United Kingdom"}},
+                    "Stuart",
+                    "Stuart@Stu.org.uk",
+                    password,
+                )
+            finally:
+                appliance.run_cmd = original
+        profile = json.loads(captured["env"]["LOGICETHOS_PROFILE"])
+        self.assertEqual(profile["password"], password)
+        self.assertEqual(profile["email"], "Stuart@Stu.org.uk")
+        self.assertNotIn(password, captured["script"])
+        self.assertIn("update_password", captured["script"])
+        self.assertIn('frappe.get_doc("User", "Administrator")', captured["script"])
+        self.assertNotIn("user.email = profile", captured["script"])
+
     def test_prune_keeps_newest_groups(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
