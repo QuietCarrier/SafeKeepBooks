@@ -172,6 +172,61 @@ impl Dir {
         crypto::unwrap_key(&slot.wrap, &device)
     }
 
+    pub fn unlock_phrase(&self, phrase: &str) -> Result<Vec<u8>, String> {
+        let store = self.load()?;
+        let slot = store
+            .slots
+            .iter()
+            .find(|slot| slot.kind == "phrase")
+            .ok_or("No recovery phrase is enrolled")?;
+        let kek = crypto::phrase_kek(phrase)?;
+        crypto::unwrap_key(&slot.wrap, &kek)
+    }
+
+    pub fn prove_passphrase(&self, password: &str) -> Result<(), String> {
+        self.unlock_passphrase(password)?;
+        Ok(())
+    }
+
+    pub fn prove_phrase(&self, phrase: &str) -> Result<(), String> {
+        self.unlock_phrase(phrase)?;
+        Ok(())
+    }
+
+    pub fn prove_fido(&self, pin: Option<&str>, password: Option<&str>) -> Result<(), String> {
+        let store = self.load()?;
+        let mut last = "The security key did not unlock the books.".to_string();
+        let mut tried = false;
+        for slot in store.slots.iter().filter(|slot| slot.kind == "fido") {
+            tried = true;
+            let output = if slot.soft.unwrap_or(false) {
+                if std::env::var("MYSECUREERP_SOFT_FIDO").ok().as_deref() != Some("1") {
+                    last = "That security key is a software stand-in and is not available.".into();
+                    continue;
+                }
+                self.soft_kek(slot)?
+            } else {
+                let cred = hex::decode(slot.credential_id.clone().unwrap_or_default()).unwrap_or_default();
+                let salt = hex::decode(slot.salt.clone().unwrap_or_default()).unwrap_or_default();
+                match crate::fido::hmac_for(&cred, &salt, pin) {
+                    Ok(value) => value,
+                    Err(err) => {
+                        last = err.to_string();
+                        continue;
+                    }
+                }
+            };
+            match fido_unwrap(slot, &output, password) {
+                Ok(_) => return Ok(()),
+                Err(err) => last = err,
+            }
+        }
+        if !tried {
+            return Err("No security key is enrolled.".into());
+        }
+        Err(last)
+    }
+
     pub fn unlock_passphrase(&self, password: &str) -> Result<Vec<u8>, String> {
         let store = self.load()?;
         let slot = store
@@ -628,6 +683,28 @@ mod tests {
         assert!(fido_unwrap(&slot, &mac, Some("password12")).is_ok());
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&root_both);
+    }
+
+    #[test]
+    fn a_bad_recovery_phrase_does_not_unlock() {
+        let root = std::env::temp_dir().join(format!("mysecureerp-prove-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let keys = Dir::new(root.join("keys"));
+        let err = keys.prove_phrase("this is not a recovery phrase").unwrap_err();
+        assert!(err.contains("not valid") || err.contains("No recovery phrase"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_password_check_accepts_only_the_enrolled_password() {
+        let root = std::env::temp_dir().join(format!("mysecureerp-prove-pw-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let keys = Dir::new(root.join("keys"));
+        keys.enroll_passphrase("correct-horse").unwrap();
+        let wrong = keys.prove_passphrase("wrong-password").unwrap_err();
+        assert!(wrong.contains("does not match"));
+        keys.prove_passphrase("correct-horse").unwrap();
+        let _ = fs::remove_dir_all(&root);
     }
 }
 

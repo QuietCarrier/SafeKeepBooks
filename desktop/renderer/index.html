@@ -246,6 +246,55 @@
     </section>
     <webview id="desk" partition="persist:logicethos" allowpopups webpreferences="contextIsolation=yes,nodeIntegration=no,sandbox=yes"></webview>
   </main>
+  <div id="uninstall-dialog" class="recovery-dialog" hidden>
+    <div class="card wide" role="dialog" aria-labelledby="uninstall-title">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">MySecureERP</p>
+          <h1 id="uninstall-title">Uninstall MySecureERP</h1>
+        </div>
+        <button id="uninstall-close" type="button" class="ghost">Close</button>
+      </div>
+      <p class="lede">This only touches MySecureERP's own files. Other programs, including a Docker copy of ERPNext or MariaDB, are left alone.</p>
+      <label class="choice">
+        <input type="radio" name="uninstall-mode" id="uninstall-app" value="app" checked />
+        <strong>Remove the app only</strong>
+        <span>Delete the application, its menu entry and its icon. The books, database and keys stay where they are.</span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="uninstall-mode" id="uninstall-all" value="all" />
+        <strong>Delete everything</strong>
+        <span>Permanently delete the books, database, keys, backups, downloaded images, configuration and logs in this data folder. This is destructive and cannot be undone.</span>
+      </label>
+      <p id="uninstall-deb" class="warning" hidden></p>
+      <div id="uninstall-proof" hidden>
+        <p class="lede">These books are encrypted. Unlock them with a password, a security key, or the recovery phrase before they can be deleted.</p>
+        <label>Method
+          <select id="uninstall-method">
+            <option value="passphrase">Password</option>
+            <option value="fido">Security key</option>
+            <option value="phrase">Recovery phrase</option>
+          </select>
+        </label>
+        <label id="uninstall-password-label">Password <input id="uninstall-password" type="password" autocomplete="current-password" /></label>
+        <label id="uninstall-phrase-label" hidden>Recovery phrase <textarea id="uninstall-phrase" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+        <label id="uninstall-pin-label" hidden>Security key PIN, if it has one <input id="uninstall-pin" type="password" autocomplete="off" /></label>
+      </div>
+      <div id="uninstall-type" hidden>
+        <p class="warning danger">Delete everything is destructive and cannot be undone. Type DELETE to confirm.</p>
+        <label>Confirmation <input id="uninstall-confirm" autocomplete="off" spellcheck="false" /></label>
+      </div>
+      <label id="uninstall-keep" class="check">
+        <input id="uninstall-keep-check" type="checkbox" />
+        Remove the application files. The books stay on this computer.
+      </label>
+      <p id="uninstall-error" class="form-error" hidden></p>
+      <div class="row">
+        <button id="uninstall-cancel" type="button" class="ghost">Cancel</button>
+        <button id="uninstall-go" type="button">Uninstall</button>
+      </div>
+    </div>
+  </div>
   <div id="security-dialog" class="recovery-dialog" hidden>
     <div class="card wide" role="dialog" aria-labelledby="security-title">
       <div class="dialog-head">

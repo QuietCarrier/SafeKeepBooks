@@ -33,6 +33,13 @@ contextBridge.exposeInMainWorld("logicethos", {
   securitySoftKey: (label, password) => ipcRenderer.invoke("security-soft-key", { label, password }),
   securityRemove: (body) => ipcRenderer.invoke("security-remove", body),
   securitySeal: (folder) => ipcRenderer.invoke("security-seal", folder),
+  uninstallInfo: () => ipcRenderer.invoke("uninstall-info"),
+  uninstallRun: (body) => ipcRenderer.invoke("uninstall-run", body),
+  onOpenUninstall: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("open-uninstall", listener);
+    return () => ipcRenderer.removeListener("open-uninstall", listener);
+  },
   onOpenSecurity: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("open-security", listener);

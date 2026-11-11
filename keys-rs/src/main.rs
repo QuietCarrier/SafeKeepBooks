@@ -117,6 +117,20 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             let count = seal_tree(&dek, &target)?;
             Ok(serde_json::json!({"sealed": count, "path": target}).to_string())
         }
+        "prove-unlock" => {
+            let body = read_stdin()?;
+            match body["method"].as_str().unwrap_or("") {
+                "passphrase" => keys.prove_passphrase(body["password"].as_str().unwrap_or(""))?,
+                "phrase" => keys.prove_phrase(body["phrase"].as_str().unwrap_or(""))?,
+                "fido" => {
+                    let pin = body["pin"].as_str().filter(|pin| !pin.is_empty());
+                    let password = body["password"].as_str().filter(|password| !password.is_empty());
+                    keys.prove_fido(pin, password)?;
+                }
+                _ => return Err("Choose a password, a security key, or the recovery phrase.".into()),
+            }
+            Ok(serde_json::json!({"ok": true}).to_string())
+        }
         "open" => {
             let pin = env::var("MYSECUREERP_FIDO_PIN").ok().filter(|value| !value.is_empty());
             let password = env::var("MYSECUREERP_SLOT_PASSWORD").ok().filter(|value| !value.is_empty());
@@ -125,7 +139,7 @@ fn dispatch(cmd: &str, dir: &PathBuf, rest: &[String]) -> Result<String, String>
             let count = open_tree(&dek, &target)?;
             Ok(serde_json::json!({"opened": count, "path": target}).to_string())
         }
-        "help" => Ok("mysecureerp-keys probe|slots|enroll-passphrase|phrase-start|phrase-confirm|enroll-soft-fido|remove-slot|seal|open".into()),
+        "help" => Ok("mysecureerp-keys probe|slots|enroll-passphrase|phrase-start|phrase-confirm|enroll-soft-fido|remove-slot|prove-unlock|seal|open".into()),
         other => Err(format!("Unknown command {other}")),
     }
 }

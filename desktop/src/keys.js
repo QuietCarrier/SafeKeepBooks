@@ -59,6 +59,7 @@ function keys(devRoot, dataDir) {
     commitFido: (password) => run(devRoot, ["fido-commit", "--dir", dir], JSON.stringify({ password: password || "" })),
     enrollSoftFido: (label, password) => run(devRoot, ["enroll-soft-fido", "--dir", dir, label || "Software security key"], JSON.stringify({ password: password || "" })),
     removeSlot: (id, rotate) => run(devRoot, ["remove-slot", "--dir", dir, id].concat(rotate ? ["--rotate"] : [])),
+    proveUnlock: (body) => run(devRoot, ["prove-unlock", "--dir", dir], JSON.stringify(body || {})),
     seal: (folder) => run(devRoot, ["seal", "--dir", dir, folder]),
     open: (folder) => run(devRoot, ["open", "--dir", dir, folder]),
   };

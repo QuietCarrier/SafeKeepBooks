@@ -12,6 +12,7 @@ const { createWizardSession, updateInstalledErpnext } = require("./wizard/sessio
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
+const { dataRoots, appFiles, removeOwned, PACKAGE_ARGV } = require("./uninstall");
 const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff, recoveryNeeded } = require("./lifecycle");
 
 const originalConsoleError = console.error;
@@ -446,6 +447,12 @@ function buildMenu() {
           click: () => shell.openPath(runtime.dataDir || ""),
         },
         { type: "separator" },
+        {
+          label: "Uninstall MySecureERP…",
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-uninstall");
+          },
+        },
         { role: "close" },
       ],
     },
@@ -1006,6 +1013,68 @@ ipcMain.handle("retry", async () => {
   if (!runtime.proc || runtime.exited()) runtime.start();
   return snapshot();
 });
+function packagedDeb() {
+  return process.platform === "linux" && fs.existsSync("/opt/MySecureERP/mysecureerp");
+}
+
+ipcMain.handle("uninstall-info", () => {
+  const slots = realSlots(runtime.dataDir);
+  const off = encryptionOff(runtime.dataDir);
+  return {
+    encrypted: !off && slots.length > 0,
+    slots,
+    dataDir: runtime.dataDir,
+    appImage: process.env.APPIMAGE || "",
+    packaged: packagedDeb(),
+  };
+});
+
+ipcMain.handle("uninstall-run", async (_event, body) => {
+  const mode = body && body.mode === "app" ? "app" : "all";
+  if (mode === "all" && String((body && body.confirm) || "") !== "DELETE") {
+    throw new Error("Type DELETE to confirm. This cannot be undone.");
+  }
+  if (mode === "app" && !(body && body.confirmed)) {
+    throw new Error("Confirm that the application files should be removed. The books stay on this computer.");
+  }
+  const slots = realSlots(runtime.dataDir);
+  const encrypted = !encryptionOff(runtime.dataDir) && slots.length > 0;
+  if (mode === "all" && encrypted) {
+    await keyTool().proveUnlock({
+      method: body.method,
+      password: body.password,
+      phrase: body.phrase,
+      pin: body.pin,
+    });
+  }
+  if (runtime && typeof runtime.stop === "function") await runtime.stop();
+  const home = os.homedir();
+  const removed = [];
+  if (mode === "all") {
+    const roots = dataRoots(runtime.dataDir, process.env, home);
+    removed.push(...removeOwned(roots, roots, home));
+  } else if (packagedDeb()) {
+    const removedPackage = await new Promise((resolve) => {
+      const child = spawn(PACKAGE_ARGV[0], PACKAGE_ARGV.slice(1), { stdio: "ignore" });
+      child.on("error", () => resolve(false));
+      child.on("exit", (code) => resolve(code === 0));
+    });
+    if (!removedPackage) {
+      throw new Error("The package is still installed. Remove it with: sudo apt remove mysecureerp");
+    }
+  } else {
+    const files = appFiles({
+      home,
+      env: process.env,
+      appImage: process.env.APPIMAGE || "",
+      packaged: false,
+    });
+    removed.push(...removeOwned(files, files, home));
+  }
+  setTimeout(() => app.exit(0), 400);
+  return { removed, deb: packagedDeb() ? "sudo apt remove mysecureerp" : "" };
+});
+
 ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
 ipcMain.handle("security-passphrase", async (_event, password) => {

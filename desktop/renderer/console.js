@@ -660,6 +660,99 @@ document.getElementById("dialog-security").addEventListener("click", () => {
   if (backup) backup.hidden = true;
   openSecurity();
 });
+function showUninstallError(message) {
+  const box = document.getElementById("uninstall-error");
+  const text = String(message || "").replace(/^Error invoking remote method '[^']+': Error: /, "");
+  box.hidden = !text;
+  box.textContent = text;
+}
+
+function syncUninstallMode() {
+  const wipe = document.getElementById("uninstall-all").checked;
+  const dialog = document.getElementById("uninstall-dialog");
+  document.getElementById("uninstall-type").hidden = !wipe;
+  document.getElementById("uninstall-keep").hidden = wipe;
+  const encrypted = dialog.dataset.encrypted === "1";
+  document.getElementById("uninstall-proof").hidden = !(wipe && encrypted);
+  const go = document.getElementById("uninstall-go");
+  go.textContent = wipe ? "Delete everything" : "Remove the app";
+  go.classList.toggle("danger", wipe);
+  const deb = document.getElementById("uninstall-deb");
+  if (dialog.dataset.packaged === "1") {
+    deb.hidden = false;
+    deb.textContent = wipe
+      ? "This also leaves the installed package in place. Remove that separately with: sudo apt remove mysecureerp"
+      : "This copy was installed as a package. Removing the app runs: sudo apt remove mysecureerp. The books stay on this computer.";
+  }
+}
+
+function syncUninstallMethod() {
+  const method = document.getElementById("uninstall-method").value;
+  document.getElementById("uninstall-password-label").hidden = method === "phrase";
+  document.getElementById("uninstall-phrase-label").hidden = method !== "phrase";
+  document.getElementById("uninstall-pin-label").hidden = method !== "fido";
+}
+
+async function openUninstall() {
+  showUninstallError("");
+  const info = await window.logicethos.uninstallInfo();
+  const dialog = document.getElementById("uninstall-dialog");
+  dialog.dataset.encrypted = info.encrypted ? "1" : "0";
+  dialog.dataset.packaged = info.packaged ? "1" : "0";
+  document.getElementById("uninstall-app").checked = true;
+  document.getElementById("uninstall-confirm").value = "";
+  document.getElementById("uninstall-keep-check").checked = false;
+  const deb = document.getElementById("uninstall-deb");
+  deb.hidden = !info.packaged;
+  deb.textContent = info.packaged
+    ? "This copy was installed as a package. Removing the app runs: sudo apt remove mysecureerp. Your other software is not removed."
+    : "";
+  const method = document.getElementById("uninstall-method");
+  const slots = info.slots || [];
+  const hasPassword = slots.some((slot) => slot.type === "passphrase");
+  const hasKey = slots.some((slot) => slot.type === "fido");
+  const hasPhrase = slots.some((slot) => slot.type === "phrase");
+  method.querySelector('[value="passphrase"]').hidden = !hasPassword;
+  method.querySelector('[value="fido"]').hidden = !hasKey;
+  method.querySelector('[value="phrase"]').hidden = !hasPhrase;
+  method.value = hasPassword ? "passphrase" : (hasKey ? "fido" : "phrase");
+  syncUninstallMethod();
+  syncUninstallMode();
+  dialog.hidden = false;
+}
+
+document.getElementById("uninstall-close").addEventListener("click", () => {
+  document.getElementById("uninstall-dialog").hidden = true;
+});
+document.getElementById("uninstall-cancel").addEventListener("click", () => {
+  document.getElementById("uninstall-dialog").hidden = true;
+});
+document.getElementById("uninstall-app").addEventListener("change", syncUninstallMode);
+document.getElementById("uninstall-all").addEventListener("change", syncUninstallMode);
+document.getElementById("uninstall-method").addEventListener("change", syncUninstallMethod);
+document.getElementById("uninstall-go").addEventListener("click", async () => {
+  showUninstallError("");
+  const wipe = document.getElementById("uninstall-all").checked;
+  try {
+    await window.logicethos.uninstallRun({
+      mode: wipe ? "all" : "app",
+      confirm: document.getElementById("uninstall-confirm").value,
+      confirmed: document.getElementById("uninstall-keep-check").checked,
+      method: document.getElementById("uninstall-method").value,
+      password: document.getElementById("uninstall-password").value,
+      phrase: document.getElementById("uninstall-phrase").value,
+      pin: document.getElementById("uninstall-pin").value,
+    });
+  } catch (err) {
+    showUninstallError(err.message || String(err));
+  }
+});
+if (window.logicethos && window.logicethos.onOpenUninstall) {
+  window.logicethos.onOpenUninstall(() => {
+    openUninstall().catch((err) => showUninstallError(err.message || String(err)));
+  });
+}
+
 if (window.logicethos && window.logicethos.onOpenSecurity) {
   window.logicethos.onOpenSecurity(() => {
     if (document.body.classList.contains("setup-open")) return;
