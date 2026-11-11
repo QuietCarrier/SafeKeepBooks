@@ -689,6 +689,7 @@ async function runInstall(dir) {
   if (runtime.available()) {
     wizard.session.step = "install";
     wizard.install();
+    if (!runtime.proc || runtime.exited()) runtime.start();
     wizard.session.step = "setup";
     wizard.session.screen = "protect";
     wizard.note("The ERPNext runtime is already on this computer. Choose how to protect your books. This is separate from the login you will use inside the books.");

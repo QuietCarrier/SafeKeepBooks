@@ -94,13 +94,19 @@ enter_erp() {
     -- "$@"
 }
 
-mkdir -p "$DATA" "$DATA/logs" "$DATA/mariadb" "$DATA/redis" "$DATA/generated" "$DATA/secrets"
-if [[ -r /etc/resolv.conf ]]; then
-  cp /etc/resolv.conf "$DATA/resolv.conf"
-else
-  printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
+mkdir -p "$DATA" "$DATA/logs" "$DATA/mariadb" "$DATA/redis" "$DATA/generated" "$DATA/secrets" "$DATA/run"
+# One daemon owns this data folder. Take the lock before writing resolv.conf,
+# so a second start cannot race the first one.
+if [[ "$CMD" != "exec" ]]; then
+  exec 9>"$DATA/run/mariadb.lock"
+  if ! flock -n 9; then
+    echo "MariaDB is already running for this data folder. Not starting another one." >&2
+    exit 1
+  fi
 fi
-printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
+# shellcheck source=host-files.sh
+source "$(cd "$(dirname "$0")" && pwd)/host-files.sh"
+refresh_host_files "$DATA"
 
 # A one-off command (site setup, backup) must use the MariaDB and Valkey
 # already started by the daemon. Starting them again locks the same data
@@ -119,14 +125,6 @@ if [[ "$CMD" == "exec" ]]; then
   fi
   enter_erp /opt/logicethos/entrypoint.sh "$@"
   exit $?
-fi
-
-# One daemon owns the data directory. A second daemon refuses to start.
-mkdir -p "$DATA/run"
-exec 9>"$DATA/run/mariadb.lock"
-if ! flock -n 9; then
-  echo "MariaDB is already running for this data folder. Not starting another one." >&2
-  exit 1
 fi
 
 # Render passwords and MariaDB/Valkey config with the glue inside ERPNext.
