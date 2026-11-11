@@ -101,16 +101,39 @@ function booksNeedProtection(dataDir) {
     || fs.existsSync(path.join(dataDir, "keys", "keystore.json"));
 }
 
+function siteMarker(dir) {
+  return fs.existsSync(path.join(dir, "site_config.json"))
+    || fs.existsSync(path.join(dir, "site_config.json.leenc"));
+}
+
 function siteAlreadyCreated(dataDir) {
   const sites = path.join(dataDir, "sites");
   if (!fs.existsSync(sites)) return false;
   let names = [];
   try { names = fs.readdirSync(sites); } catch (err) { return false; }
-  return names.some((name) => fs.existsSync(path.join(sites, name, "site_config.json")));
+  return names.some((name) => siteMarker(path.join(sites, name)));
 }
 
 function installIsComplete(dataDir) {
   return siteAlreadyCreated(dataDir) && !booksNeedProtection(dataDir);
+}
+
+// The encryption choice is only real once it has been moved out of setup-staging.
+// That happens after ERPNext finishes creating the site.
+function setupCommitted(dataDir) {
+  return encryptionOff(dataDir) || realSlots(dataDir).length > 0;
+}
+
+function setupLeftUnfinished(dataDir) {
+  if (!dataDir || setupCommitted(dataDir)) return false;
+  const markers = ["setup-staging", "setup.lock", "setup-request.json", "setup-failed"];
+  if (markers.some((name) => fs.existsSync(path.join(dataDir, name)))) return true;
+  try {
+    const state = JSON.parse(fs.readFileSync(path.join(dataDir, "state.json"), "utf8"));
+    const phase = state && state.phase;
+    if (phase === "creating-site" || phase === "needs-setup" || phase === "error") return true;
+  } catch (err) { /* no state file yet */ }
+  return false;
 }
 
 const UNCOMMITTED_SETUP = [
@@ -127,7 +150,13 @@ const UNCOMMITTED_SETUP = [
 ];
 
 function discardUncommittedSetup(dataDir) {
-  if (!dataDir || siteAlreadyCreated(dataDir)) return [];
+  if (!dataDir) return [];
+  if (siteAlreadyCreated(dataDir)) {
+    if (setupCommitted(dataDir)) return [];
+    // An older site with no setup in progress still needs an encryption choice.
+    // A site left behind by a killed install is not one of those.
+    if (!setupLeftUnfinished(dataDir)) return [];
+  }
   const removed = [];
   for (const name of UNCOMMITTED_SETUP) {
     const target = path.join(dataDir, name);
@@ -165,6 +194,8 @@ module.exports = {
   booksNeedProtection,
   siteAlreadyCreated,
   installIsComplete,
+  setupCommitted,
+  setupLeftUnfinished,
   discardUncommittedSetup,
   encryptionOff,
   recoveryNeeded,

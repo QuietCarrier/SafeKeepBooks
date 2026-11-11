@@ -140,7 +140,7 @@ const runtime = createRuntime({
   resourcesPath: process.resourcesPath || "",
   devRoot: DEV_ROOT,
 });
-if (runtime.dataDir && !siteAlreadyCreated(runtime.dataDir)) discardUncommittedSetup(runtime.dataDir);
+if (runtime.dataDir) discardUncommittedSetup(runtime.dataDir);
 if (installIsComplete(runtime.dataDir)) wizard.session.stage = "done";
 else if (booksNeedProtection(runtime.dataDir)) {
   wizard.session.stage = "protect";

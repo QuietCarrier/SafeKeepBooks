@@ -121,6 +121,62 @@ test("a failed database setup is discarded and is not a finished install", () =>
   assert.ok(removed.includes("setup-failed"));
 });
 
+test("a killed install that already wrote site_config is discarded", () => {
+  const dir = tempDir();
+  const site = path.join(dir, "sites", "frontend");
+  fs.mkdirSync(site, { recursive: true });
+  fs.writeFileSync(path.join(site, "site_config.json"), "{}");
+  fs.mkdirSync(path.join(dir, "mariadb"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "mariadb", "ibdata1"), "partial");
+  fs.mkdirSync(path.join(dir, "secrets"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "secrets", "init.sql"), "secret");
+  fs.mkdirSync(path.join(dir, "setup-staging", "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "setup-staging", "keys", "encryption-off"), "off\n");
+  fs.mkdirSync(path.join(dir, "setup.lock"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ phase: "creating-site" }));
+  fs.mkdirSync(path.join(dir, "runtime", "erpnext"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "runtime", "erpnext", "keep"), "image");
+  assert.equal(siteAlreadyCreated(dir), true);
+  assert.equal(installIsComplete(dir), false);
+  const removed = discardUncommittedSetup(dir);
+  assert.equal(fs.existsSync(site), false);
+  assert.equal(fs.existsSync(path.join(dir, "mariadb")), false);
+  assert.equal(fs.existsSync(path.join(dir, "secrets")), false);
+  assert.equal(fs.existsSync(path.join(dir, "setup-staging")), false);
+  assert.equal(fs.existsSync(path.join(dir, "setup.lock")), false);
+  assert.equal(fs.existsSync(path.join(dir, "state.json")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "runtime", "erpnext", "keep"), "utf8"), "image");
+  assert.ok(removed.includes("sites"));
+});
+
+test("an older site with no setup in progress is not discarded", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "frontend", "site_config.json"), "{}");
+  fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ phase: "running" }));
+  assert.equal(booksNeedProtection(dir), true);
+  assert.deepEqual(discardUncommittedSetup(dir), []);
+  assert.equal(fs.existsSync(path.join(dir, "sites", "frontend", "site_config.json")), true);
+});
+
+test("a sealed site is still a finished install and is not discarded", () => {
+  const dir = tempDir();
+  const site = path.join(dir, "sites", "frontend");
+  fs.mkdirSync(site, { recursive: true });
+  fs.writeFileSync(path.join(site, "site_config.json.leenc"), "sealed");
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }, { type: "passphrase" }, { type: "phrase" }],
+  }));
+  fs.writeFileSync(path.join(dir, "keys", "device.key"), "device");
+  assert.equal(siteAlreadyCreated(dir), true);
+  assert.equal(booksNeedProtection(dir), false);
+  assert.equal(installIsComplete(dir), true);
+  assert.deepEqual(discardUncommittedSetup(dir), []);
+  assert.equal(fs.existsSync(path.join(site, "site_config.json.leenc")), true);
+});
+
 test("a finished site is left untouched", () => {
   const dir = tempDir();
   fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
