@@ -179,6 +179,14 @@ document.getElementById("login-password").addEventListener("input", (event) => {
   document.getElementById("login-strength").textContent = strengthHint(event.target.value);
 });
 
+document.getElementById("setup-login-back").addEventListener("click", () => {
+  window.logicethos.setupBack().then((snap) => {
+    showProtectStep("choose");
+    if (window.applySnapshot) window.applySnapshot(snap);
+  }).catch((err) => {
+    showError("setup-login-error", (err && err.message) || String(err));
+  });
+});
 document.getElementById("setup-login").addEventListener("submit", (event) => {
   event.preventDefault();
   const password = document.getElementById("login-password").value;
@@ -252,7 +260,8 @@ function showProtectStep(step) {
   document.getElementById("protect-lead").textContent = optional
     ? "The security key is enrolled. You can add a password as well. If you do, both the key and the password are required. Either one alone does nothing."
     : copy[1];
-  document.getElementById("protect-next").textContent = step === "words" ? "I've written them down" : "Continue";
+  document.getElementById("protect-next").textContent = step === "words" ? "I've written them down" : "Next";
+  document.getElementById("protect-back").hidden = step === "choose";
   document.getElementById("protect-skip").hidden = !optional;
   const hint = document.getElementById("protect-strength");
   if (step === "password") hint.textContent = optional
@@ -435,6 +444,24 @@ document.getElementById("protect-next").addEventListener("click", () => {
     error.hidden = false;
     error.textContent = err.message || String(err);
   });
+});
+document.getElementById("protect-back").addEventListener("click", () => {
+  const error = document.getElementById("setup-protect-error");
+  error.hidden = true;
+  if (protectStep === "quiz") {
+    showProtectStep("words");
+    return;
+  }
+  if (protectStep === "words") {
+    showProtectStep("password");
+    return;
+  }
+  if (protectStep === "password" && passwordOptional) {
+    showProtectStep("key");
+    return;
+  }
+  passwordOptional = false;
+  showProtectStep("choose");
 });
 document.getElementById("protect-skip").addEventListener("click", () => {
   finishPassword(true).catch((err) => {

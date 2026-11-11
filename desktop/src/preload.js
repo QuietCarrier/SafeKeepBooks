@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("logicethos", {
   wizardLogOpen: (open) => ipcRenderer.invoke("wizard-log-open", open),
   setupContinue: (body) => ipcRenderer.invoke("setup-continue", body),
   setupLogin: (body) => ipcRenderer.invoke("setup-login", body),
+  setupBack: () => ipcRenderer.invoke("setup-back"),
   setupPhrase: (body) => ipcRenderer.invoke("setup-phrase", body),
   setupOpen: () => ipcRenderer.invoke("setup-open"),
   setupProtected: () => ipcRenderer.invoke("setup-protected"),

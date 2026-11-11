@@ -112,6 +112,7 @@
       </div>
       <p id="setup-protect-error" class="form-error" hidden></p>
       <div class="row">
+        <button id="protect-back" type="button" class="ghost" hidden>Back</button>
         <button id="protect-next" type="button">Continue</button>
         <button id="protect-skip" type="button" class="ghost" hidden>Continue without a password</button>
       </div>
@@ -127,7 +128,8 @@
       <label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
       <p id="setup-login-error" class="form-error" hidden></p>
       <div class="row">
-        <button id="setup-login-submit" type="submit">Create ERPNext login</button>
+        <button id="setup-login-back" type="button" class="ghost">Back</button>
+        <button id="setup-login-submit" type="submit">Next</button>
       </div>
     </form>
     <form id="setup-recovery" class="card wide" hidden>
@@ -227,8 +229,8 @@
         <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
         <p id="form-error" class="form-error" hidden></p>
         <div class="row">
-          <button id="create" type="submit">Create ERPNext administrator</button>
           <button id="setup-back" type="button" class="ghost">Back</button>
+          <button id="create" type="submit">Next</button>
         </div>
         <p class="fine">ERPNext will then ask for your company, financial year and chart of accounts. Choose United Kingdom when it asks. The first load takes a few minutes.</p>
       </form>

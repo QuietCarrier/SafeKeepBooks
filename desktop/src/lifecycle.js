@@ -84,6 +84,13 @@ function encryptionOff(dataDir) {
   return Boolean(dataDir) && fs.existsSync(path.join(dataDir, "keys", "encryption-off"));
 }
 
+function recoveryNeeded(dataDir) {
+  if (!dataDir || encryptionOff(dataDir)) return false;
+  const slots = realSlots(dataDir);
+  if (!slots.length) return false;
+  return !slots.some((slot) => slot.type === "phrase");
+}
+
 function booksNeedProtection(dataDir) {
   if (!dataDir || !fs.existsSync(dataDir)) return false;
   if (fs.existsSync(path.join(dataDir, "keys", "pending-phrase")) || fs.existsSync(path.join(dataDir, "keys", "pending-quiz")) || fs.existsSync(path.join(dataDir, "keys", "pending-fido"))) return true;
@@ -121,4 +128,4 @@ function hasPlaintext(dir) {
   return false;
 }
 
-module.exports = { reapStale, hasPlaintext, isAlive, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff };
+module.exports = { reapStale, hasPlaintext, isAlive, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff, recoveryNeeded };

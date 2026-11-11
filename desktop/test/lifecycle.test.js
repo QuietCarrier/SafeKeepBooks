@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots } = require("../src/lifecycle");
+const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots, recoveryNeeded } = require("../src/lifecycle");
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "mysecureerp-life-"));
@@ -32,6 +32,32 @@ test("an unfinished recovery phrase still needs the phrase step", () => {
   }));
   fs.writeFileSync(path.join(dir, "keys", "pending-phrase"), "one two");
   assert.equal(booksNeedProtection(dir), true);
+});
+
+test("no encryption does not ask for a recovery phrase", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "encryption-off"), "off\n");
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }],
+  }));
+  assert.equal(recoveryNeeded(dir), false);
+});
+
+test("encryption without a phrase still needs the phrase", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }, { type: "passphrase" }],
+  }));
+  assert.equal(recoveryNeeded(dir), true);
+  fs.writeFileSync(path.join(dir, "keys", "keystore.json"), JSON.stringify({
+    version: 2,
+    slots: [{ type: "device" }, { type: "passphrase" }, { type: "phrase" }],
+  }));
+  assert.equal(recoveryNeeded(dir), false);
 });
 
 test("no encryption is a remembered choice", () => {

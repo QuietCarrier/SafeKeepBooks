@@ -133,8 +133,7 @@ function apply(snap) {
       history.appendChild(item);
     });
   }
-  const unconfirmed = !recovery.confirmed;
-  if (!(snap.setup && snap.setup.active) && snap.siteReady && unconfirmed && !recoveryOffered && recoveryDialog.hidden) {
+  if (!(snap.setup && snap.setup.active) && snap.siteReady && recovery.required && !recoveryOffered && recoveryDialog.hidden) {
     recoveryOffered = true;
     openRecovery();
   }

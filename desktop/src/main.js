@@ -12,7 +12,7 @@ const { createWizardSession, updateInstalledErpnext } = require("./wizard/sessio
 const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
-const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff } = require("./lifecycle");
+const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff, recoveryNeeded } = require("./lifecycle");
 
 const originalConsoleError = console.error;
 console.error = (...args) => {
@@ -167,27 +167,18 @@ function startCloudAgent() {
 }
 
 function recoveryStatus() {
-  const warning = "Write down your recovery phrase. If you lose it and every YubiKey, nobody — including Logic Ethos — can restore your data.";
-  const dir = runtime.dataDir ? path.join(runtime.dataDir, "keys") : "";
-  const file = dir ? path.join(dir, "keystore.json") : "";
-  if (!file || !fs.existsSync(file)) {
-    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
-  }
-  try {
-    const store = JSON.parse(fs.readFileSync(file, "utf8"));
-    const methods = [];
-    if (store.recoveryConfirmed) methods.push("phrase");
-    if (store.yubikeys && store.yubikeys.length) methods.push("yubikey");
-    return {
-      exists: true,
-      confirmed: Boolean(store.recoveryConfirmed),
-      methods,
-      yubikeyCount: (store.yubikeys || []).length,
-      warning: store.recoveryConfirmed ? null : warning,
-    };
-  } catch (err) {
-    return { exists: false, confirmed: false, methods: [], yubikeyCount: 0, warning };
-  }
+  const warning = "Write down your recovery phrase. If you lose it and every security key, nobody — including Logic Ethos — can restore your data.";
+  const needed = recoveryNeeded(runtime.dataDir);
+  const phrase = realSlots(runtime.dataDir).some((slot) => slot.type === "phrase");
+  const fido = realSlots(runtime.dataDir).filter((slot) => slot.type === "fido").length;
+  return {
+    exists: phrase,
+    confirmed: phrase,
+    required: needed,
+    methods: phrase ? ["phrase"] : [],
+    yubikeyCount: fido,
+    warning: needed ? warning : null,
+  };
 }
 
 function keyTool() {
@@ -744,6 +735,13 @@ ipcMain.handle("setup-continue", async (_event, body) => {
   } finally {
     consoleBusy = false;
   }
+});
+
+ipcMain.handle("setup-back", async () => {
+  wizard.session.stage = "protect";
+  wizard.session.screen = "protect";
+  wizard.session.error = "";
+  return snapshot();
 });
 
 ipcMain.handle("setup-login", async (_event, form) => {

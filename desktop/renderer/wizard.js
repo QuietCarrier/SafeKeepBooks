@@ -195,7 +195,7 @@ function renderInstall(root, model, handlers) {
   if (model.frappeVersion) {
     root.appendChild(el("p", "fine", `Frappe ${model.frappeVersion} was read from the verified ERPNext image.`));
   }
-  root.appendChild(rowButtons(handlers, "verify", "Create the ERPNext login", () => handlers.stage("admin")));
+  root.appendChild(rowButtons(handlers, "verify", "Next", () => handlers.stage("admin")));
 }
 
 function renderAdmin(root, model, handlers) {
@@ -217,7 +217,7 @@ function renderAdmin(root, model, handlers) {
   const back = el("button", "ghost", "Back");
   back.type = "button";
   back.addEventListener("click", () => handlers.stage("install"));
-  const submit = el("button", "", "Create ERPNext login");
+  const submit = el("button", "", "Next");
   submit.type = "submit";
   row.append(back, submit);
   form.appendChild(row);
