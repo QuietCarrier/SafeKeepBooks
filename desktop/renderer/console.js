@@ -118,7 +118,13 @@ function renderSetup(model) {
   const bar = document.getElementById("setup-bar");
   if (bar) bar.style.width = `${which === "welcome" ? 0 : pct}%`;
   appendLines(model.lines || []);
-  if (which === "progress" && followLog) stickLogToBottom();
+  if (followLog) stickLogToBottom();
+  const progressHeading = document.querySelector("#setup-progress h1");
+  if (progressHeading) {
+    progressHeading.textContent = which === "progress" && model.step === "setup"
+      ? "Setting up your database"
+      : "Setting up your books";
+  }
   const retry = document.getElementById("setup-retry");
   if (retry) retry.hidden = !(which === "progress" && model.error);
   showError("setup-welcome-error", which === "welcome" ? model.error : "");

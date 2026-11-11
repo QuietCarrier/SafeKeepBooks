@@ -41,16 +41,6 @@
       <div class="row">
         <button id="setup-retry" type="button" hidden>Try again</button>
       </div>
-      <div id="setup-log-panel">
-        <div class="setup-log-head">
-          <span>Details</span>
-          <span class="row">
-            <button id="setup-log-expand" type="button" class="ghost">Expand</button>
-            <button id="setup-copy" type="button" class="ghost">Copy log</button>
-          </span>
-        </div>
-        <pre id="setup-log" class="setup-log" tabindex="0"></pre>
-      </div>
     </section>
     <section id="setup-protect" class="card wide" hidden>
       <p class="eyebrow">Protect your books</p>
@@ -85,8 +75,8 @@
         <p class="fine">Passwords and security keys can be added or removed later, after setup. Encryption can be turned on later from Security settings.</p>
       </div>
       <div id="protect-password-page" hidden>
-        <label>Encryption passphrase <input id="protect-pass" type="password" autocomplete="new-password" minlength="8" /></label>
-        <label>Confirm passphrase <input id="protect-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        <label>Encryption passphrase <input id="protect-pass" type="password" name="mse-protect-pass" autocomplete="off" minlength="8" /></label>
+        <label>Confirm passphrase <input id="protect-pass2" type="password" name="mse-protect-pass2" autocomplete="off" minlength="8" /></label>
         <p id="protect-strength" class="fine">Use at least 8 characters. This is not your computer's password.</p>
       </div>
       <div id="protect-key-page" hidden>
@@ -121,11 +111,11 @@
       <p class="eyebrow">MySecureERP</p>
       <h1>Create your ERPNext login</h1>
       <p class="lede">This is the administrator account you'll use to sign in to ERPNext. It's separate from your encryption password.</p>
-      <label>Your name <input id="login-name" autocomplete="name" value="Administrator" required /></label>
-      <label>Email address <input id="login-email" type="email" autocomplete="username" value="admin@localhost" required /></label>
-      <label>Password <input id="login-password" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <label>Your name <input id="login-name" name="mse-login-name" autocomplete="off" value="Administrator" required /></label>
+      <label>Email address <input id="login-email" name="mse-login-email" type="email" autocomplete="off" value="admin@localhost" required /></label>
+      <label>Password <input id="login-password" name="mse-login-password" type="password" autocomplete="off" minlength="8" required /></label>
       <p id="login-strength" class="fine">Use at least 8 characters.</p>
-      <label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <label>Confirm password <input id="login-confirm" name="mse-login-confirm" type="password" autocomplete="off" minlength="8" required /></label>
       <p id="setup-login-error" class="form-error" hidden></p>
       <div class="row">
         <button id="setup-login-back" type="button" class="ghost">Back</button>
@@ -152,6 +142,16 @@
       </div>
       <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
     </section>
+    <div id="setup-log-panel">
+      <div class="setup-log-head">
+        <span>Details</span>
+        <span class="row">
+          <button id="setup-log-expand" type="button" class="ghost">Expand</button>
+          <button id="setup-copy" type="button" class="ghost">Copy log</button>
+        </span>
+      </div>
+      <pre id="setup-log" class="setup-log" tabindex="0"></pre>
+    </div>
   </section>
   <button id="status-bar" class="status-bar" type="button" aria-haspopup="dialog" aria-controls="backup-dialog" aria-expanded="false">
     <span id="status-dot" class="status-dot dot-red" aria-hidden="true"></span>

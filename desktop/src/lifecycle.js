@@ -109,6 +109,35 @@ function siteAlreadyCreated(dataDir) {
   return names.some((name) => fs.existsSync(path.join(sites, name, "site_config.json")));
 }
 
+function installIsComplete(dataDir) {
+  return siteAlreadyCreated(dataDir) && !booksNeedProtection(dataDir);
+}
+
+const UNCOMMITTED_SETUP = [
+  "keys",
+  "setup-staging",
+  "setup-request.json",
+  "setup.lock",
+  "setup-failed",
+  "sites",
+  "mariadb",
+  "secrets",
+  "backups",
+  "state.json",
+];
+
+function discardUncommittedSetup(dataDir) {
+  if (!dataDir || siteAlreadyCreated(dataDir)) return [];
+  const removed = [];
+  for (const name of UNCOMMITTED_SETUP) {
+    const target = path.join(dataDir, name);
+    if (!fs.existsSync(target)) continue;
+    fs.rmSync(target, { recursive: true, force: true });
+    removed.push(name);
+  }
+  return removed;
+}
+
 function hasPlaintext(dir) {
   if (!fs.existsSync(dir)) return false;
   const stack = [dir];
@@ -128,4 +157,15 @@ function hasPlaintext(dir) {
   return false;
 }
 
-module.exports = { reapStale, hasPlaintext, isAlive, realSlots, booksNeedProtection, siteAlreadyCreated, encryptionOff, recoveryNeeded };
+module.exports = {
+  reapStale,
+  hasPlaintext,
+  isAlive,
+  realSlots,
+  booksNeedProtection,
+  siteAlreadyCreated,
+  installIsComplete,
+  discardUncommittedSetup,
+  encryptionOff,
+  recoveryNeeded,
+};

@@ -251,7 +251,6 @@ function createWizardSession({ channelDir, glueDir, editionFile, editionId }) {
         "",
       ].join("\n"),
     });
-    rememberDataDir(session.dataDir);
     session.stage = "install";
     note(`Glue applied. Frappe ${session.frappeVersion || "version unread"} was read from the verified image.`);
     touch();

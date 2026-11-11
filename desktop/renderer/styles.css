@@ -170,14 +170,20 @@ button:disabled { opacity: 0.45; cursor: default; }
   position: fixed;
   inset: 0;
   z-index: 40;
-  overflow: auto;
+  overflow: hidden;
   background: var(--paper);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: safe center;
-  padding: 28px 16px;
+  justify-content: flex-start;
+  padding: 28px 16px 16px;
   gap: 16px;
+}
+#setup-screen > .card {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  width: min(640px, 100%);
 }
 #setup-screen[hidden] { display: none !important; }
 .setup-logo { width: 64px; height: 64px; border-radius: 14px; }
@@ -202,6 +208,7 @@ button.link:hover { background: transparent; color: var(--copper); }
 .setup-steps li.is-active { color: var(--copper-deep); }
 .setup-steps li.is-done { color: #1f7a45; }
 .setup-steps li.is-done::before { content: "✓ "; }
+#setup-log-panel { width: min(640px, 100%); flex: 0 0 auto; }
 .setup-log-head {
   display: flex;
   justify-content: space-between;
@@ -213,7 +220,7 @@ button.link:hover { background: transparent; color: var(--copper); }
 }
 .setup-log-head .row { margin: 0; }
 .setup-log {
-  max-height: 220px;
+  max-height: 140px;
   overflow: auto;
   margin: 8px 0 0;
   padding: 10px;

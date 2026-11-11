@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots, recoveryNeeded } = require("../src/lifecycle");
+const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots, recoveryNeeded, installIsComplete, discardUncommittedSetup } = require("../src/lifecycle");
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "mysecureerp-life-"));
@@ -80,6 +80,33 @@ test("a version-2 passphrase slot is already protected", () => {
   }));
   assert.equal(booksNeedProtection(dir), false);
   assert.equal(realSlots(dir).length, 1);
+});
+
+test("a downloaded runtime without a site is not a finished install", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "runtime", "erpnext", "opt", "logicethos"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "runtime", "erpnext", "opt", "logicethos", "entrypoint.sh"), "#!/bin/sh\n");
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "encryption-off"), "off\n");
+  fs.writeFileSync(path.join(dir, "setup-request.json"), JSON.stringify({ email: "remembered@example.com" }));
+  assert.equal(siteAlreadyCreated(dir), false);
+  assert.equal(installIsComplete(dir), false);
+  const removed = discardUncommittedSetup(dir);
+  assert.equal(fs.existsSync(path.join(dir, "keys")), false);
+  assert.equal(fs.existsSync(path.join(dir, "setup-request.json")), false);
+  assert.equal(fs.existsSync(path.join(dir, "runtime", "erpnext", "opt", "logicethos", "entrypoint.sh")), true);
+  assert.ok(removed.includes("keys"));
+});
+
+test("a finished site is left untouched", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "frontend", "site_config.json"), "{}");
+  fs.mkdirSync(path.join(dir, "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "keys", "encryption-off"), "off\n");
+  assert.equal(installIsComplete(dir), true);
+  assert.deepEqual(discardUncommittedSetup(dir), []);
+  assert.equal(fs.existsSync(path.join(dir, "keys", "encryption-off")), true);
 });
 
 test("plaintext is a non-empty file that is not already sealed", () => {
