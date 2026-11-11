@@ -21,7 +21,20 @@ cleanup() {
   for pid in "${PIDS[@]:-}"; do
     kill -TERM "$pid" 2>/dev/null || true
   done
-  sleep 1
+  # MariaDB needs more than a moment to finish a clean shutdown. Killing
+  # it early is what makes the next start replay a crash recovery.
+  local waited=0
+  while [[ "$waited" -lt 10 ]]; do
+    local alive=0
+    for pid in "${PIDS[@]:-}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        alive=1
+      fi
+    done
+    [[ "$alive" -eq 0 ]] && break
+    sleep 1
+    waited=$((waited + 1))
+  done
   for pid in "${PIDS[@]:-}"; do
     kill -KILL "$pid" 2>/dev/null || true
   done
@@ -88,6 +101,22 @@ else
   printf 'nameserver 1.1.1.1\n' > "$DATA/resolv.conf"
 fi
 printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
+
+# A one-off command (site setup, backup) must use the MariaDB and Valkey
+# already started by the daemon. Starting them again locks the same data
+# directory, and this script's exit then kills whichever server won the lock.
+if [[ "$CMD" == "exec" ]]; then
+  enter_erp /opt/logicethos/entrypoint.sh "$@"
+  exit $?
+fi
+
+# One daemon owns the data directory. A second daemon refuses to start.
+mkdir -p "$DATA/run"
+exec 9>"$DATA/run/mariadb.lock"
+if ! flock -n 9; then
+  echo "MariaDB is already running for this data folder. Not starting another one." >&2
+  exit 1
+fi
 
 # Render passwords and MariaDB/Valkey config with the glue inside ERPNext.
 enter_erp /opt/logicethos/entrypoint.sh render >/dev/null

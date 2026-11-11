@@ -39,6 +39,11 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(common["redis_cache"].endswith("/0"))
         self.assertIn("proxy_pass http://unix:/run/socketio.sock:;", bundle["nginx_conf"])
         self.assertIn("listen 127.0.0.1:18420", bundle["nginx_conf"])
+        self.assertEqual(common["db_host"], "127.0.0.1")
+        self.assertEqual(common["db_port"], 18422)
+        self.assertIn("port = 18422", cnf)
+        self.assertNotIn("3306", cnf)
+        self.assertNotIn("3306", json.dumps(common))
 
     def test_server_id_is_stable_across_renders(self):
         with tempfile.TemporaryDirectory() as tmp:

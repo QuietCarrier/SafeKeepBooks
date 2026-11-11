@@ -41,6 +41,7 @@ class LinuxRuntime {
   }
 
   start() {
+    if (this.proc && this.exitCode === null) return;
     fs.mkdirSync(path.join(this.dataDir, "logs"), { recursive: true });
     fs.rmSync(path.join(this.dataDir, "shutdown.requested"), { force: true });
     fs.rmSync(path.join(this.dataDir, "setup.lock"), { recursive: true, force: true });
