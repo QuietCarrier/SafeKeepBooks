@@ -88,6 +88,8 @@
           <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
           <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
         </svg>
+        <label>Name for this key <input id="protect-key-name" autocomplete="off" required /></label>
+        <p class="fine">The name is shown in the list of keys and is used when you remove one.</p>
         <p id="protect-key-note" class="fine"></p>
         <div id="protect-pin" hidden>
           <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
@@ -300,19 +302,90 @@
       <div class="dialog-head">
         <div>
           <p class="eyebrow">Security</p>
-          <h1 id="security-title">Keys that open your books</h1>
+          <h1 id="security-title">Encryption</h1>
         </div>
         <button id="security-close" type="button" class="ghost">Close</button>
       </div>
-      <p class="lede">Each row is one way to unwrap the same encryption key. The recovery phrase is required. It can be replaced with a new phrase, and it cannot be removed. A security key can also require a password, and then both are needed.</p>
-      <ul id="security-slot-list" class="wizard-list"></ul>
-      <p id="security-error" class="form-error" hidden></p>
-      <div class="row">
-        <button id="security-add-pass" type="button">Add a password</button>
-        <button id="security-add-key" type="button">Add a security key</button>
-        <button id="security-add-phrase" type="button" class="ghost">Replace recovery phrase</button>
+      <div id="security-upgrade">
+        <p id="security-upgrade-lead" class="lede">This is separate from the ERPNext login. Pick one.</p>
+        <div id="security-up-choose">
+          <div class="choices">
+            <label class="choice">
+              <input type="radio" name="security-encrypt" id="up-encrypt-none" value="none" />
+              <strong>No encryption</strong>
+              <span>Leave the books readable on this computer.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="security-encrypt" id="up-encrypt-password" value="password" />
+              <strong>Password</strong>
+              <span>Unlock the books by typing a passphrase. It is not the ERPNext login, and it is not your computer's password.</span>
+            </label>
+            <label class="choice choice-key">
+              <input type="radio" name="security-encrypt" id="up-encrypt-key" value="key" />
+              <strong>Security key</strong>
+              <span>A USB key. You plug it in and touch it.</span>
+              <svg class="key-drawing" viewBox="0 0 88 40" aria-hidden="true">
+                <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+                <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+                <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </label>
+          </div>
+        </div>
+        <div id="security-up-password" hidden>
+          <label>Encryption passphrase <input id="security-up-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm passphrase <input id="security-up-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        </div>
+        <div id="security-up-key" hidden>
+          <svg class="key-hero" viewBox="0 0 88 40" aria-hidden="true">
+            <rect x="2" y="12" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <rect x="5" y="16" width="7" height="2.4" fill="currentColor"/>
+            <rect x="5" y="21.2" width="7" height="2.4" fill="currentColor"/>
+            <path d="M18 8h52a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H18V8z" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="48" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="68" cy="20" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <label>Name for this key <input id="security-up-key-name" autocomplete="off" required /></label>
+          <p class="fine">The name is shown in the list of keys and is used when you remove one.</p>
+          <label>Security key PIN, if it has one <input id="security-up-pin" type="password" autocomplete="off" /></label>
+        </div>
+        <div id="security-up-keypass" hidden>
+          <label>Password for this key <input id="security-up-key-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+          <label>Confirm password <input id="security-up-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+          <p class="fine">Leave this blank to continue with the key alone. If you set a password, both the key and the password are required.</p>
+        </div>
+        <div id="security-up-words" hidden>
+          <ol id="security-up-word-list" class="phrase"></ol>
+        </div>
+        <div id="security-up-quiz" hidden>
+          <div id="security-up-quiz-fields"></div>
+        </div>
+        <div id="security-up-progress" hidden>
+          <p class="lede">The database is stopped, the books are encrypted, then they are opened again.</p>
+          <div class="barber" aria-hidden="true"></div>
+        </div>
+        <div id="security-up-done" hidden>
+          <p id="security-up-done-text" class="lede"></p>
+        </div>
+        <p id="security-up-error" class="form-error" hidden></p>
+        <div class="row">
+          <button id="security-up-skip" type="button" class="ghost" hidden>Continue without a password</button>
+          <button id="security-up-back" type="button" class="ghost" hidden>Back</button>
+          <button id="security-up-next" type="button">Next</button>
+        </div>
       </div>
-      <div id="security-key-ask" hidden>
+      <div id="security-manage" hidden>
+        <p class="lede">Change the encryption password, or add and remove security keys. Each key needs a name. The recovery phrase stays. It can be replaced, and it cannot be removed.</p>
+        <ul id="security-slot-list" class="wizard-list"></ul>
+        <h2>Change password</h2>
+        <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" minlength="8" /></label>
+        <label>Confirm passphrase <input id="security-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
+        <button id="security-pass-save" type="button">Change password</button>
+        <h2>Add a security key</h2>
+        <label>Name for this key <input id="security-key-name" autocomplete="off" required /></label>
         <p class="lede">Also require a password with this key?</p>
         <label class="check"><input type="radio" name="security-key-also" id="security-key-also-no" checked /> No</label>
         <label class="check"><input type="radio" name="security-key-also" id="security-key-also-yes" /> Yes</label>
@@ -321,18 +394,15 @@
           <label>Confirm password <input id="security-key-pass2" type="password" autocomplete="new-password" minlength="8" /></label>
         </div>
         <label>Security key PIN, if it has one <input id="security-pin-value" type="password" autocomplete="off" /></label>
-        <p class="fine">The PIN belongs to the key. It is not your computer's password. No is the usual answer: the key alone is enough.</p>
-        <button id="security-key-enrol" type="button">Enrol the key</button>
-      </div>
-      <div id="security-extra" hidden>
-        <label>New encryption passphrase <input id="security-pass" type="password" autocomplete="new-password" /></label>
-        <button id="security-pass-save" type="button">Save password</button>
-      </div>
-      <div id="security-phrase" hidden>
-        <p class="lede">Write these 24 words down. This replaces the previous recovery phrase. The old phrase will no longer open the books.</p>
-        <ol id="security-words" class="phrase"></ol>
-        <div id="security-quiz"></div>
-        <button id="security-phrase-save" type="button">I wrote it down</button>
+        <button id="security-key-enrol" type="button">Add key</button>
+        <div id="security-phrase" hidden>
+          <p class="lede">Write these 24 words down. This replaces the previous recovery phrase. The old phrase will no longer open the books.</p>
+          <ol id="security-words" class="phrase"></ol>
+          <div id="security-quiz"></div>
+          <button id="security-phrase-save" type="button">I wrote it down</button>
+        </div>
+        <p id="security-error" class="form-error" hidden></p>
+        <button id="security-add-phrase" type="button" class="ghost">Replace recovery phrase</button>
       </div>
     </div>
   </div>
@@ -345,40 +415,26 @@
         </div>
         <button id="backup-close" type="button" class="ghost">Close</button>
       </div>
-      <p id="backup-summary" class="lede"></p>
       <section class="dialog-section">
-        <h2>This computer</h2>
-        <p id="backup-detail" class="fine"></p>
+        <h2>Backup now</h2>
+        <p class="lede">Save a backup on this computer, for example to a chosen folder or an SD card.</p>
+        <p id="backup-summary" class="fine"></p>
         <p class="fine">Folder <span id="backup-folder">—</span></p>
         <div class="row">
-          <button id="dialog-backup" type="button">Back up now</button>
-          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
           <button id="backup-choose-folder" type="button" class="ghost">Choose folder</button>
+          <button id="backup-open-folder" type="button" class="ghost">Open folder</button>
+          <button id="dialog-backup" type="button">Backup now</button>
         </div>
       </section>
       <section class="dialog-section">
-        <h2>Recent backups</h2>
-        <ul id="backup-history" class="history"></ul>
+        <h2>Encrypted realtime cloud backup</h2>
+        <p id="backup-cloud-note" class="lede">This option is not available yet. This build can store a cloud status file, and it can mark that file as syncing when a pairing file is already on disk. It does not encrypt or upload the books, and it does not start a sync process. Still to build: signing in and pairing this computer, encrypting the database, binlog and files on this computer before they leave, and a process that keeps that encrypted copy up to date.</p>
+        <button id="backup-cloud" type="button" disabled>Encrypted realtime cloud backup</button>
       </section>
       <section class="dialog-section">
-        <h2>Cloud</h2>
-        <p id="cloud-detail" class="fine"></p>
-        <div class="row">
-          <button id="dialog-sync" type="button">Sync to cloud now</button>
-          <button id="dialog-restore" type="button" class="ghost">Restore from cloud</button>
-        </div>
-        <p id="sync-note" class="form-error" hidden></p>
-      </section>
-      <section class="dialog-section">
-        <h2>Recovery key</h2>
-        <p id="recovery-detail" class="fine"></p>
-        <p class="fine">If you lose the recovery phrase and every YubiKey, nobody can recover the data. Logic Ethos cannot reset it.</p>
-        <div class="row">
-          <button id="dialog-security" type="button">Security settings</button>
-          <button id="dialog-phrase" type="button" class="ghost">Recovery phrase</button>
-          <button id="dialog-yubikey" type="button" class="ghost">YubiKey</button>
-        </div>
-        <p id="yubikey-note" class="form-error" hidden></p>
+        <h2>Upgrade to Confidential Cloud Service</h2>
+        <p class="lede">Coming soon.</p>
+        <button id="backup-confidential" type="button" disabled>Coming soon</button>
       </section>
     </div>
   </div>

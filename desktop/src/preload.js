@@ -27,8 +27,12 @@ contextBridge.exposeInMainWorld("logicethos", {
   securityPhraseConfirm: (answers) => ipcRenderer.invoke("security-phrase-confirm", answers),
   securityFido: (label, pin, password) => ipcRenderer.invoke("security-fido", { label, pin, password }),
   securityFidoPending: () => ipcRenderer.invoke("security-fido-pending"),
-  securityFidoHold: (pin) => ipcRenderer.invoke("security-fido-hold", { pin }),
-  securitySoftHold: () => ipcRenderer.invoke("security-fido-hold-soft"),
+  securityFidoHold: (label, pin) => ipcRenderer.invoke("security-fido-hold", { label, pin }),
+  securitySoftHold: (label) => ipcRenderer.invoke("security-fido-hold-soft", { label }),
+  securityState: () => ipcRenderer.invoke("security-state"),
+  securityUpgradeBegin: (body) => ipcRenderer.invoke("security-upgrade-begin", body),
+  securityUpgradeFinish: (answers) => ipcRenderer.invoke("security-upgrade-finish", answers),
+  securityUpgradeCancel: () => ipcRenderer.invoke("security-upgrade-cancel"),
   securityFidoCommit: (password) => ipcRenderer.invoke("security-fido-commit", { password }),
   securitySoftKey: (label, password) => ipcRenderer.invoke("security-soft-key", { label, password }),
   securityRemove: (body) => ipcRenderer.invoke("security-remove", body),
@@ -44,6 +48,11 @@ contextBridge.exposeInMainWorld("logicethos", {
     const listener = () => callback();
     ipcRenderer.on("open-security", listener);
     return () => ipcRenderer.removeListener("open-security", listener);
+  },
+  onOpenBackup: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("open-backup", listener);
+    return () => ipcRenderer.removeListener("open-backup", listener);
   },
   copyInstallerLog: () => ipcRenderer.invoke("copy-installer-log"),
   openInstallerLog: () => ipcRenderer.invoke("open-installer-log"),

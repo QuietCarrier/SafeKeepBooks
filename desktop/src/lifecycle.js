@@ -167,6 +167,10 @@ function discardUncommittedSetup(dataDir) {
   return removed;
 }
 
+function booksMenuEnabled(stage, phase) {
+  return stage === "done" && phase === "running";
+}
+
 function hasPlaintext(dir) {
   if (!fs.existsSync(dir)) return false;
   const stack = [dir];
@@ -197,6 +201,7 @@ module.exports = {
   setupCommitted,
   setupLeftUnfinished,
   discardUncommittedSetup,
+  booksMenuEnabled,
   encryptionOff,
   recoveryNeeded,
 };

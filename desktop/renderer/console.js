@@ -421,11 +421,13 @@ async function finishPassword(skip) {
 async function holdSecurityKey() {
   const probe = await window.logicethos.securityProbe();
   if (probe.accessDenied) throw new Error(probe.message);
+  const name = document.getElementById("protect-key-name").value.trim();
+  if (!name) throw new Error("Give this security key a name.");
   const pinBox = document.getElementById("protect-pin");
   const pin = pinBox.hidden ? "" : document.getElementById("protect-pin-value").value;
   if (probe.hardware > 0 || pin) {
     try {
-      await window.logicethos.securityFidoHold(pin);
+      await window.logicethos.securityFidoHold(name, pin);
       return true;
     } catch (err) {
       const message = err.message || String(err);
@@ -438,7 +440,7 @@ async function holdSecurityKey() {
     }
   }
   if (probe.simulated || probe.softAvailable) {
-    await window.logicethos.securitySoftHold();
+    await window.logicethos.securitySoftHold(name);
     return true;
   }
   throw new Error(probe.message || "Insert the security key and touch it when it blinks.");
@@ -481,11 +483,14 @@ async function refreshSlots() {
   const list = document.getElementById("security-slot-list");
   const slots = await window.logicethos.securitySlots();
   list.replaceChildren();
+  const hasPassword = (slots || []).some((slot) => slot.type === "passphrase");
+  document.getElementById("security-pass-save").textContent = hasPassword ? "Change password" : "Set password";
   (slots || []).forEach((slot) => {
+    if (slot.type === "device") return;
     const item = document.createElement("li");
-    const when = slot.created ? new Date(Number(slot.created) * 1000).toLocaleString() : "";
-    const extra = slot.needsPassword ? " and password" : "";
-    item.textContent = `${slot.name}${slot.soft ? " (software stand-in)" : ""}${extra} — ${slot.type} — ${when}`;
+    const extra = slot.needsPassword ? " (password also required)" : "";
+    const standin = slot.soft ? " (software stand-in)" : "";
+    item.textContent = `${slot.name}${standin}${extra}`;
     if (slot.type === "phrase") {
       const replace = document.createElement("button");
       replace.type = "button";
@@ -493,16 +498,15 @@ async function refreshSlots() {
       replace.textContent = "Replace";
       replace.addEventListener("click", () => startPhraseReplace());
       item.append(replace);
-    } else {
+    } else if (slot.type !== "device") {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "ghost";
-      remove.textContent = "Remove";
+      remove.textContent = `Remove ${slot.name}`;
       remove.addEventListener("click", async () => {
-        const rotate = window.confirm("If this method might be compromised, rotate the encryption key as well? Other methods that cannot be re-wrapped will need to be created again.");
+        if (!window.confirm(`Remove “${slot.name}”? The other ways of opening the books keep working.`)) return;
         try {
-          await window.logicethos.securityRemove({ id: slot.id, rotate });
-          await window.logicethos.securitySeal("");
+          await window.logicethos.securityRemove({ id: slot.id, rotate: false });
           refreshSlots();
         } catch (err) {
           const box = document.getElementById("security-error");
@@ -516,35 +520,85 @@ async function refreshSlots() {
   });
 }
 
-function openSecurity() {
-  document.getElementById("security-dialog").hidden = false;
-  refreshSlots().catch((err) => {
-    document.getElementById("security-error").hidden = false;
-    document.getElementById("security-error").textContent = err.message || String(err);
+let upgradeStep = "choose";
+let upgradeWords = null;
+let upgradeStarted = false;
+
+function showUpgrade(step) {
+  upgradeStep = step;
+  const pages = ["choose", "password", "key", "keypass", "words", "quiz", "progress", "done"];
+  pages.forEach((name) => {
+    document.getElementById(`security-up-${name}`).hidden = name !== step;
   });
+  const titles = {
+    choose: ["Encryption", "This is separate from the ERPNext login. Pick one."],
+    password: ["Password", "This passphrase unlocks the books. It is not the ERPNext login, and it is not your computer's password."],
+    key: ["Security key", "Insert the security key and touch it when it blinks. Give it a name."],
+    keypass: ["Add a password (optional)", "The security key is enrolled when you continue. You can add a password as well. If you do, both the key and the password are required."],
+    words: ["Recovery seed phrase", "Write these 24 words on paper. This step is required. MySecureERP cannot reset the phrase."],
+    quiz: ["Check the phrase", "Type the three words that are asked for. They must match the phrase you wrote down."],
+    progress: ["Encrypting the books", "The database is stopped, the books are encrypted, then they are opened again."],
+    done: ["Encryption is on", ""],
+  };
+  const copy = titles[step] || titles.choose;
+  document.getElementById("security-title").textContent = copy[0];
+  document.getElementById("security-upgrade-lead").textContent = copy[1];
+  document.getElementById("security-up-back").hidden = step === "choose" || step === "progress" || step === "done";
+  document.getElementById("security-up-skip").hidden = step !== "keypass";
+  const next = document.getElementById("security-up-next");
+  next.hidden = step === "progress";
+  next.textContent = step === "words" ? "I've written them down" : step === "quiz" ? "Encrypt the books" : step === "done" ? "Close" : "Next";
+  document.getElementById("security-up-error").hidden = true;
+}
+
+function upgradeError(message) {
+  const box = document.getElementById("security-up-error");
+  box.hidden = !message;
+  box.textContent = message || "";
+}
+
+async function openSecurity() {
+  const state = await window.logicethos.securityState();
+  document.getElementById("security-dialog").hidden = false;
+  document.getElementById("security-upgrade").hidden = Boolean(state.encrypted);
+  document.getElementById("security-manage").hidden = !state.encrypted;
+  document.getElementById("security-error").hidden = true;
+  if (state.encrypted) {
+    document.getElementById("security-title").textContent = "Keys that open your books";
+    await refreshSlots();
+    return;
+  }
+  upgradeWords = null;
+  upgradeStarted = false;
+  showUpgrade("choose");
 }
 
 document.getElementById("security-close").addEventListener("click", () => {
+  closeSecurity();
+});
+
+async function closeSecurity() {
+  if (upgradeStarted && !document.getElementById("security-upgrade").hidden && upgradeStep !== "done") {
+    try { await window.logicethos.securityUpgradeCancel(); } catch (err) { /* the next launch still has to be able to open */ }
+    upgradeStarted = false;
+  }
   document.getElementById("security-dialog").hidden = true;
-});
-document.getElementById("security-add-pass").addEventListener("click", () => {
-  document.getElementById("security-extra").hidden = false;
-});
+}
+
 document.getElementById("security-pass-save").addEventListener("click", async () => {
+  const box = document.getElementById("security-error");
+  box.hidden = true;
   try {
-    await window.logicethos.securityPassphrase(document.getElementById("security-pass").value);
-    await window.logicethos.securitySeal("");
-    document.getElementById("security-extra").hidden = true;
+    const pair = readPair("security-pass", "security-pass2");
+    if (pair.error) throw new Error(pair.error);
+    await window.logicethos.securityPassphrase(pair.password);
+    document.getElementById("security-pass").value = "";
+    document.getElementById("security-pass2").value = "";
     refreshSlots();
   } catch (err) {
-    document.getElementById("security-error").hidden = false;
-    document.getElementById("security-error").textContent = err.message || String(err);
+    box.hidden = false;
+    box.textContent = err.message || String(err);
   }
-});
-document.getElementById("security-add-key").addEventListener("click", () => {
-  document.getElementById("security-key-ask").hidden = false;
-  document.getElementById("security-key-also-no").checked = true;
-  document.getElementById("security-key-pass").hidden = true;
 });
 document.getElementById("security-key-also-yes").addEventListener("change", () => {
   document.getElementById("security-key-pass").hidden = !document.getElementById("security-key-also-yes").checked;
@@ -556,15 +610,19 @@ document.getElementById("security-key-enrol").addEventListener("click", async ()
   const box = document.getElementById("security-error");
   box.hidden = true;
   try {
+    const name = document.getElementById("security-key-name").value.trim();
+    if (!name) throw new Error("Give this security key a name.");
     let keyPassword = "";
     if (document.getElementById("security-key-also-yes").checked) {
       const pair = readPair("security-key-pass-value", "security-key-pass2");
       if (pair.error) throw new Error(pair.error);
       keyPassword = pair.password;
     }
-    const enrolled = await enrollHardwareKey("Security key", "security-key-ask", "security-pin-value", keyPassword);
+    const enrolled = await enrollHardwareKey(name, "security-manage", "security-pin-value", keyPassword);
     if (enrolled) {
-      document.getElementById("security-key-ask").hidden = true;
+      document.getElementById("security-key-name").value = "";
+      document.getElementById("security-key-also-no").checked = true;
+      document.getElementById("security-key-pass").hidden = true;
       refreshSlots();
     }
   } catch (err) {
@@ -572,6 +630,121 @@ document.getElementById("security-key-enrol").addEventListener("click", async ()
     box.textContent = err.message || String(err);
   }
 });
+
+document.getElementById("security-up-next").addEventListener("click", () => {
+  upgradeNext(false).catch((err) => upgradeError(err.message || String(err)));
+});
+document.getElementById("security-up-skip").addEventListener("click", () => {
+  upgradeNext(true).catch((err) => upgradeError(err.message || String(err)));
+});
+document.getElementById("security-up-back").addEventListener("click", () => {
+  upgradeBack().catch((err) => upgradeError(err.message || String(err)));
+});
+
+async function upgradeBack() {
+  upgradeError("");
+  if (upgradeStep === "quiz") {
+    showUpgrade("words");
+    return;
+  }
+  if (upgradeStarted) {
+    await window.logicethos.securityUpgradeCancel();
+    upgradeStarted = false;
+    upgradeWords = null;
+  }
+  showUpgrade("choose");
+}
+
+async function upgradeNext(skip) {
+  upgradeError("");
+  if (upgradeStep === "done") {
+    document.getElementById("security-dialog").hidden = true;
+    return;
+  }
+  if (upgradeStep === "choose") {
+    if (document.getElementById("up-encrypt-none").checked) {
+      document.getElementById("security-title").textContent = "No encryption";
+      document.getElementById("security-upgrade-lead").textContent = "The books stay unencrypted. You can turn encryption on later from File > Security.";
+      return;
+    }
+    if (document.getElementById("up-encrypt-key").checked) {
+      showUpgrade("key");
+      return;
+    }
+    if (document.getElementById("up-encrypt-password").checked) {
+      showUpgrade("password");
+      return;
+    }
+    throw new Error("Pick one.");
+  }
+  if (upgradeStep === "password") {
+    const pair = readPair("security-up-pass", "security-up-pass2");
+    if (pair.error) throw new Error(pair.error);
+    await beginUpgrade({ method: "password", password: pair.password });
+    return;
+  }
+  if (upgradeStep === "key") {
+    if (!document.getElementById("security-up-key-name").value.trim()) throw new Error("Give this security key a name.");
+    showUpgrade("keypass");
+    return;
+  }
+  if (upgradeStep === "keypass") {
+    const name = document.getElementById("security-up-key-name").value.trim();
+    const pin = document.getElementById("security-up-pin").value;
+    const typed = document.getElementById("security-up-key-pass").value || document.getElementById("security-up-key-pass2").value;
+    if (!skip && typed) {
+      const pair = readPair("security-up-key-pass", "security-up-key-pass2");
+      if (pair.error) throw new Error(pair.error);
+      await beginUpgrade({ method: "both", name, password: pair.password, pin });
+      return;
+    }
+    await beginUpgrade({ method: "key", name, pin });
+    return;
+  }
+  if (upgradeStep === "words") {
+    fillQuiz(upgradeWords && upgradeWords.questions, "security-up-quiz-fields");
+    showUpgrade("quiz");
+    return;
+  }
+  const answers = {};
+  document.querySelectorAll("#security-up-quiz-fields input").forEach((input) => {
+    answers[input.dataset.index] = input.value.trim();
+  });
+  showUpgrade("progress");
+  document.getElementById("security-up-back").hidden = true;
+  let result;
+  try {
+    result = await window.logicethos.securityUpgradeFinish(answers);
+  } catch (err) {
+    showUpgrade("quiz");
+    throw err;
+  }
+  upgradeStarted = false;
+  showUpgrade("done");
+  document.getElementById("security-up-done-text").textContent = (result && result.message) || "The books on this computer are now encrypted. You can add or remove security keys at any time from File > Security.";
+}
+
+async function beginUpgrade(body) {
+  const previous = upgradeStep;
+  showUpgrade("progress");
+  let payload;
+  try {
+    payload = await window.logicethos.securityUpgradeBegin(body);
+  } catch (err) {
+    showUpgrade(previous);
+    throw err;
+  }
+  upgradeStarted = true;
+  upgradeWords = payload;
+  const list = document.getElementById("security-up-word-list");
+  list.replaceChildren();
+  (payload.words || []).forEach((word) => {
+    const item = document.createElement("li");
+    item.textContent = word;
+    list.append(item);
+  });
+  showUpgrade("words");
+}
 
 function fillPhrase(payload, listId, quizId) {
   const list = document.getElementById(listId);
@@ -610,8 +783,9 @@ async function enrollHardwareKey(label, boxId, inputId, keyPassword) {
   if (probe.accessDenied) {
     throw new Error(probe.message);
   }
+  if (!String(label || "").trim()) throw new Error("Give this security key a name.");
   const box = document.getElementById(boxId);
-  const pin = box.hidden ? "" : document.getElementById(inputId).value;
+  const pin = !box || box.hidden ? "" : document.getElementById(inputId).value;
   if (probe.hardware > 0 || pin) {
     try {
       await window.logicethos.securityFido(label, pin, keyPassword || "");
@@ -659,12 +833,6 @@ document.getElementById("setup-log").addEventListener("scroll", () => {
   const pre = document.getElementById("setup-log");
   if (!pre || stickingLog || pre.clientHeight === 0) return;
   followLog = logNearBottom(pre);
-});
-document.getElementById("dialog-security").addEventListener("click", () => {
-  if (document.body.classList.contains("setup-open")) return;
-  const backup = document.getElementById("backup-dialog");
-  if (backup) backup.hidden = true;
-  openSecurity();
 });
 function showUninstallError(message) {
   const box = document.getElementById("uninstall-error");

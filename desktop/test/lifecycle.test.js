@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots, recoveryNeeded, installIsComplete, discardUncommittedSetup } = require("../src/lifecycle");
+const { booksNeedProtection, hasPlaintext, siteAlreadyCreated, realSlots, recoveryNeeded, installIsComplete, discardUncommittedSetup, booksMenuEnabled } = require("../src/lifecycle");
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "mysecureerp-life-"));
@@ -186,6 +186,14 @@ test("a finished site is left untouched", () => {
   assert.equal(installIsComplete(dir), true);
   assert.deepEqual(discardUncommittedSetup(dir), []);
   assert.equal(fs.existsSync(path.join(dir, "keys", "encryption-off")), true);
+});
+
+test("backup and security stay disabled until the books are running", () => {
+  assert.equal(booksMenuEnabled("welcome", "starting"), false);
+  assert.equal(booksMenuEnabled("protect", "starting"), false);
+  assert.equal(booksMenuEnabled("done", "starting"), false);
+  assert.equal(booksMenuEnabled("done", "creating-site"), false);
+  assert.equal(booksMenuEnabled("done", "running"), true);
 });
 
 test("plaintext is a non-empty file that is not already sealed", () => {

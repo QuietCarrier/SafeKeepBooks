@@ -13,7 +13,7 @@ const { addApp } = require("./setup/add-apps");
 const { migrateLegacyInstall } = require("./migrate");
 const { keys } = require("./keys");
 const { dataRoots, appFiles, removeOwned, PACKAGE_ARGV } = require("./uninstall");
-const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, installIsComplete, discardUncommittedSetup, encryptionOff, recoveryNeeded } = require("./lifecycle");
+const { reapStale, hasPlaintext, realSlots, booksNeedProtection, siteAlreadyCreated, installIsComplete, discardUncommittedSetup, encryptionOff, recoveryNeeded, booksMenuEnabled } = require("./lifecycle");
 const { rememberDataDir } = require("./wizard/session");
 
 const originalConsoleError = console.error;
@@ -415,6 +415,7 @@ function restoreMarker() {
 }
 
 function broadcast() {
+  refreshMenu();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   snapshot().then((snap) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("snapshot", snap);
@@ -445,50 +446,58 @@ function createWindow() {
   });
 }
 
+function booksAreRunning() {
+  let phase = "";
+  try {
+    phase = JSON.parse(fs.readFileSync(path.join(runtime.dataDir, "state.json"), "utf8")).phase || "";
+  } catch (err) {
+    phase = "";
+  }
+  return booksMenuEnabled(wizard.session.stage, phase);
+}
+
+let menuReady = null;
+
+function refreshMenu() {
+  const ready = booksAreRunning();
+  if (ready === menuReady && Menu.getApplicationMenu()) return;
+  menuReady = ready;
+  buildMenu();
+}
+
+function sendToWindow(channel) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel);
+}
+
 function buildMenu() {
+  const ready = menuReady === true;
   const template = [
-    {
-      label: edition.productName,
-      submenu: [
-        { role: "about" },
-        { type: "separator" },
-        { role: "quit" },
-      ],
-    },
     {
       label: "File",
       submenu: [
         {
+          label: "Backup",
+          enabled: ready,
+          click: () => sendToWindow("open-backup"),
+        },
+        {
           label: "Security",
-          click: () => {
-            if (wizard.session.stage !== "done") return;
-            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-security");
-          },
+          enabled: ready,
+          click: () => sendToWindow("open-security"),
         },
         {
-          label: "Back up now",
-          click: () => { ipcMain.emit("menu-backup"); },
-        },
-        {
-          label: "Update ERPNext",
+          label: "Check for updates",
           click: () => { ipcMain.emit("menu-update"); },
         },
         {
-          label: "Add an app",
-          click: () => { ipcMain.emit("menu-add-app"); },
+          label: "Uninstall",
+          enabled: ready,
+          click: () => sendToWindow("open-uninstall"),
         },
         {
-          label: "Open data folder",
-          click: () => shell.openPath(runtime.dataDir || ""),
+          label: "Close",
+          click: () => shutdown("menu"),
         },
-        { type: "separator" },
-        {
-          label: "Uninstall MySecureERP…",
-          click: () => {
-            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("open-uninstall");
-          },
-        },
-        { role: "close" },
       ],
     },
     {
@@ -599,7 +608,7 @@ app.whenReady().then(async () => {
   app.on("web-contents-created", (_event, contents) => {
     guardNavigation(contents);
   });
-  buildMenu();
+  refreshMenu();
   logEnvironment();
   wizard.session.dataDir = wizard.session.dataDir || runtime.dataDir;
   const stale = reapStale(runtime.dataDir);
@@ -1010,7 +1019,7 @@ ipcMain.on("menu-update", async () => {
     runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
     runtime.start();
   } catch (err) {
-    dialog.showErrorBox("Update ERPNext", err.message || "The update did not finish");
+    dialog.showErrorBox("Check for updates", err.message || "The update did not finish");
   }
 });
 ipcMain.on("menu-add-app", () => {
@@ -1147,6 +1156,73 @@ ipcMain.handle("uninstall-run", async (_event, body) => {
   return { removed, deb: packagedDeb() ? "sudo apt remove mysecureerp" : "" };
 });
 
+ipcMain.handle("security-state", async () => ({
+  encrypted: !encryptionOff(runtime.dataDir) && realSlots(runtime.dataDir).length > 0,
+  slots: await keyTool().slots(),
+}));
+async function abandonUnfinishedUpgrade() {
+  if (!runtime.dataDir || !encryptionOff(runtime.dataDir)) return;
+  const keysDir = path.join(runtime.dataDir, "keys");
+  for (const name of ["pending-phrase", "pending-quiz", "pending-fido"]) {
+    fs.rmSync(path.join(keysDir, name), { force: true });
+  }
+  for (const slot of realSlots(runtime.dataDir)) {
+    if (slot.type === "phrase") continue;
+    try { await keyTool().removeSlot(slot.id, false); } catch (err) { /* the books stay unencrypted */ }
+  }
+}
+
+ipcMain.handle("security-upgrade-begin", async (_event, body) => {
+  if (!encryptionOff(runtime.dataDir)) {
+    throw new Error("Encryption is already on. Change the password or the security keys from this screen.");
+  }
+  const method = body && body.method;
+  const password = String((body && body.password) || "");
+  const name = String((body && body.name) || "").trim();
+  const pin = String((body && body.pin) || "");
+  try {
+    if (method === "password") {
+      await keyTool().enrollPassphrase(password);
+    } else if (method === "key" || method === "both") {
+      if (!name) throw new Error("Give this security key a name.");
+      if (method === "both" && password.length < 8) {
+        throw new Error("Use at least 8 characters. This is not your computer's password.");
+      }
+      const probe = await keyTool().probe();
+      if (probe.hardware > 0 || pin) {
+        try {
+          await keyTool().holdFido(name, pin);
+        } catch (err) {
+          if (!(probe.simulated || probe.softAvailable)) throw err;
+          await keyTool().holdSoftFido(name);
+        }
+      } else if (probe.simulated || probe.softAvailable) {
+        await keyTool().holdSoftFido(name);
+      } else {
+        throw new Error(probe.message || "Plug in a security key and touch it.");
+      }
+      await keyTool().commitFido(method === "both" ? password : "");
+    } else {
+      throw new Error("Choose a password or a security key.");
+    }
+    return await keyTool().phraseStart();
+  } catch (err) {
+    await abandonUnfinishedUpgrade();
+    throw err;
+  }
+});
+ipcMain.handle("security-upgrade-finish", async (_event, answers) => {
+  await keyTool().phraseConfirm(answers || {});
+  await enableEncryptionInPlace();
+  return {
+    ok: true,
+    message: "The books on this computer are now encrypted. You can add or remove security keys at any time from File > Security.",
+  };
+});
+ipcMain.handle("security-upgrade-cancel", async () => {
+  await abandonUnfinishedUpgrade();
+  return { ok: true };
+});
 ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
 ipcMain.handle("security-passphrase", async (_event, password) => {
@@ -1162,8 +1238,8 @@ ipcMain.handle("security-phrase-confirm", async (_event, answers) => {
   return result;
 });
 ipcMain.handle("security-fido-pending", () => keyTool().fidoPending());
-ipcMain.handle("security-fido-hold", (_event, body) => keyTool().holdFido("Security key", body && body.pin));
-ipcMain.handle("security-fido-hold-soft", () => keyTool().holdSoftFido("Security key"));
+ipcMain.handle("security-fido-hold", (_event, body) => keyTool().holdFido((body && body.label) || "", body && body.pin));
+ipcMain.handle("security-fido-hold-soft", (_event, body) => keyTool().holdSoftFido((body && body.label) || ""));
 ipcMain.handle("security-fido-commit", async (_event, body) => {
   const result = await keyTool().commitFido(body && body.password);
   await enableEncryptionInPlace();

@@ -343,6 +343,7 @@ impl Dir {
     }
 
     pub fn enroll_soft_fido(&self, label: &str, password: Option<&str>) -> Result<Slot, String> {
+        require_key_name(label)?;
         self.ensure()?;
         let dek = self.ensure_dek()?;
         let credential = crypto::random_bytes(16);
@@ -365,7 +366,7 @@ impl Dir {
         let slot = Slot {
             id: new_id(),
             kind: "fido".into(),
-            name: fido_name(label, password.is_some(), true),
+            name: fido_name(label),
             created: now(),
             kdf,
             salt: Some(hex::encode(salt)),
@@ -395,11 +396,13 @@ impl Dir {
     }
 
     pub fn hold_fido(&self, label: &str, pin: Option<&str>) -> Result<(), String> {
+        require_key_name(label)?;
         let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
         self.write_pending_fido(label, &enrolled.credential_id, &enrolled.salt, &enrolled.output, false)
     }
 
     pub fn hold_soft_fido(&self, label: &str) -> Result<(), String> {
+        require_key_name(label)?;
         self.ensure()?;
         let credential = crypto::random_bytes(16);
         let secret = crypto::random_bytes(32);
@@ -436,7 +439,7 @@ impl Dir {
         let slot = Slot {
             id: new_id(),
             kind: "fido".into(),
-            name: fido_name(label, password.is_some(), soft),
+            name: fido_name(label),
             created: now(),
             kdf,
             salt: Some(hex::encode(salt)),
@@ -463,6 +466,7 @@ impl Dir {
     }
 
     pub fn enroll_fido(&self, label: &str, pin: Option<&str>, password: Option<&str>) -> Result<(), String> {
+        require_key_name(label)?;
         let enrolled = crate::fido::enroll(label, pin).map_err(|err| format!("{}: {}", err.code, err.message))?;
         let dek = self.ensure_dek()?;
         let (kdf, kek) = kek_for_fido(&enrolled.output, password)?;
@@ -470,7 +474,7 @@ impl Dir {
         let slot = Slot {
             id: new_id(),
             kind: "fido".into(),
-            name: fido_name(label, password.is_some(), false),
+            name: fido_name(label),
             created: now(),
             kdf,
             salt: Some(hex::encode(enrolled.salt)),
@@ -560,14 +564,15 @@ impl Dir {
 
 }
 
-fn fido_name(label: &str, with_password: bool, soft: bool) -> String {
-    if with_password {
-        return "Security key and password".into();
+fn require_key_name(label: &str) -> Result<(), String> {
+    if label.trim().is_empty() {
+        return Err("Give this security key a name.".into());
     }
-    if !label.is_empty() {
-        return label.into();
-    }
-    if soft { "Software security key".into() } else { "Security key".into() }
+    Ok(())
+}
+
+fn fido_name(label: &str) -> String {
+    label.trim().to_string()
 }
 
 fn kek_for_fido(output: &[u8], password: Option<&str>) -> Result<(Option<Kdf>, Vec<u8>), String> {
