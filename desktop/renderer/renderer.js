@@ -304,7 +304,7 @@ setup.addEventListener("submit", async (event) => {
     }));
   } catch (err) {
     formError.hidden = false;
-    formError.textContent = err.message || "Could not create the administrator";
+    formError.textContent = err.message || "Could not create the ERPNext administrator";
     button.disabled = false;
   }
 });

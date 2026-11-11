@@ -216,11 +216,11 @@ wait_for_site() {
       return 0
     fi
     if [[ -d "$DATA/setup.lock" ]]; then
-      py write-state --phase creating-site --message "Creating the administrator and loading ERPNext. This takes a few minutes and only happens once." || true
+      py write-state --phase creating-site --message "Create ERPNext administrator. This takes a few minutes and only happens once." || true
     elif [[ -f "$DATA/setup-failed" ]]; then
       py write-state --phase error --message "$(cat "$DATA/setup-failed")" || true
     else
-      py write-state --phase needs-setup --message "Create the administrator account for this computer." || true
+      py write-state --phase needs-setup --message "Create ERPNext administrator." || true
     fi
     sleep 1
   done

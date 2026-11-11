@@ -889,7 +889,7 @@ ipcMain.handle("wizard-stage", async (_event, next, dataDir) => {
       runtime.dataDir = wizard.session.dataDir;
       runtime.rootfs = path.join(runtime.dataDir, "runtime", "erpnext");
       wizard.session.stage = "admin";
-      wizard.note("Starting the books runtime so the administrator account can be created.");
+      wizard.note("Starting the books runtime to create the ERPNext administrator.");
       if (!runtime.proc || runtime.exited()) runtime.start();
       wizard.touch();
       return snapshot();

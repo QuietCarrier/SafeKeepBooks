@@ -330,7 +330,7 @@ def run_setup(data: Path, sites: Path, edition_path: Path) -> None:
         write_state(
             data,
             "creating-site",
-            "Creating the administrator and loading ERPNext. This takes a few minutes and only happens once.",
+            "Create ERPNext administrator. This takes a few minutes and only happens once.",
         )
         request_path = data / "setup-request.json"
         if not request_path.is_file():
