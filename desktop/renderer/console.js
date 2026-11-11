@@ -2,6 +2,24 @@
 
 let rendered = 0;
 let quizKey = "";
+let followLog = true;
+let stickingLog = false;
+
+function logNearBottom(pre) {
+  return pre.scrollHeight - pre.clientHeight - pre.scrollTop <= 48;
+}
+
+function stickLogToBottom() {
+  const pre = document.getElementById("setup-log");
+  if (!pre || !followLog) return;
+  stickingLog = true;
+  pre.scrollTop = pre.scrollHeight;
+  requestAnimationFrame(() => {
+    const node = document.getElementById("setup-log");
+    if (node && followLog) node.scrollTop = node.scrollHeight;
+    stickingLog = false;
+  });
+}
 
 function appendLines(lines) {
   const pre = document.getElementById("setup-log");
@@ -12,10 +30,9 @@ function appendLines(lines) {
   }
   const fresh = lines.slice(rendered);
   if (!fresh.length) return;
-  const nearBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 32;
   pre.append(document.createTextNode((rendered ? "\n" : "") + fresh.join("\n")));
   rendered = lines.length;
-  if (nearBottom) pre.scrollTop = pre.scrollHeight;
+  if (followLog) stickLogToBottom();
 }
 
 function showScreen(name) {
@@ -101,6 +118,7 @@ function renderSetup(model) {
   const bar = document.getElementById("setup-bar");
   if (bar) bar.style.width = `${which === "welcome" ? 0 : pct}%`;
   appendLines(model.lines || []);
+  if (which === "progress" && followLog) stickLogToBottom();
   const retry = document.getElementById("setup-retry");
   if (retry) retry.hidden = !(which === "progress" && model.error);
   showError("setup-welcome-error", which === "welcome" ? model.error : "");
@@ -598,11 +616,17 @@ function applyLogExpanded(expanded) {
   const button = document.getElementById("setup-log-expand");
   if (button) button.textContent = expanded ? "Collapse" : "Expand";
   try { localStorage.setItem(logExpandKey, expanded ? "1" : "0"); } catch (err) { /* the choice stays for this window */ }
+  if (followLog) requestAnimationFrame(stickLogToBottom);
 }
 document.getElementById("setup-log-expand").addEventListener("click", () => {
   applyLogExpanded(!document.body.classList.contains("log-expanded"));
 });
 try { applyLogExpanded(localStorage.getItem(logExpandKey) === "1"); } catch (err) { applyLogExpanded(false); }
+document.getElementById("setup-log").addEventListener("scroll", () => {
+  const pre = document.getElementById("setup-log");
+  if (!pre || stickingLog || pre.clientHeight === 0) return;
+  followLog = logNearBottom(pre);
+});
 document.getElementById("dialog-security").addEventListener("click", () => {
   if (document.body.classList.contains("setup-open")) return;
   const backup = document.getElementById("backup-dialog");

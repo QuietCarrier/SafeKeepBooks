@@ -239,13 +239,16 @@ body.log-expanded #setup-log-panel {
   background: #1c242b;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-body.log-expanded .setup-log-head { color: #f4f0e6; margin-top: 0; }
+body.log-expanded .setup-log-head { color: #f4f0e6; margin-top: 0; flex: 0 0 auto; }
 body.log-expanded .setup-log-head .ghost { color: #f4f0e6; border-color: rgba(244, 240, 230, 0.45); }
 body.log-expanded #setup-log {
   max-height: none;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   height: auto;
+  overflow: auto;
   border-radius: 0;
 }
 body.setup-open #stage,
