@@ -44,7 +44,7 @@ jobs:
           printf '%s\n' \
             'Debug build. Linux x86_64 AppImage only. Windows, Mac, the .deb and the tar.zst are not in this pre-release.' \
             '' \
-            'Encryption is one choice: No encryption, Password, or Security key. The security key page only asks you to insert the key and touch it. The password page comes next: required if you chose Password, optional if you just enrolled a key. A password added after a key means both are required. The 24-word recovery phrase and the word check are separate pages. No encryption skips both. Security settings is available after setup, from the status bar.' \
+            'Encryption is one choice: No encryption, Password, or Security key. No encryption continues straight to the ERPNext login. Encryption can be turned on later from Security settings, and that encrypts books that were stored in the clear. The setup login is the ERPNext administrator account, separate from the encryption password.' \
             '' \
             'Closing the window, quitting, or ending the process stops MariaDB, Valkey and ERPNext, then encrypts the books. A kill that skips that step is sealed on the next start, and the installer log says so. While the app is running the books are plaintext, because the database has to read them.' \
             '' \

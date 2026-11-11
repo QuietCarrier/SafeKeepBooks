@@ -214,8 +214,8 @@ let phrasePayload = null;
 let passwordOptional = false;
 
 const PROTECT_COPY = {
-  choose: ["Encryption", "This is separate from the login you will use inside the books. Pick one."],
-  password: ["Password", "This passphrase unlocks the books. It is not the login inside the books, and it is not your computer's password."],
+  choose: ["Encryption", "This is separate from the ERPNext login. Pick one."],
+  password: ["Password", "This passphrase unlocks the books. It is not the ERPNext login, and it is not your computer's password."],
   key: ["Security key", "Insert the security key and touch it when it blinks."],
   words: ["Recovery seed phrase", "Write these 24 words on paper. This step is required. MySecureERP cannot reset the phrase. It can be replaced later, and it cannot be removed."],
   quiz: ["Check the phrase", "Type the three words that are asked for. They must match the phrase you wrote down."],
@@ -277,11 +277,6 @@ function showWords(payload) {
 function prepareProtect() {
   if (protectReady) return;
   protectReady = true;
-  document.querySelectorAll('input[name="encrypt"]').forEach((input) => {
-    input.addEventListener("change", () => {
-      document.getElementById("protect-none-warning").hidden = !document.getElementById("encrypt-none").checked;
-    });
-  });
   document.getElementById("protect-pass").addEventListener("input", (event) => {
     document.getElementById("protect-strength").textContent = strengthHint(event.target.value);
   });

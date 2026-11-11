@@ -215,6 +215,22 @@ function noteEncryptionOn() {
   fs.rmSync(path.join(runtime.dataDir, "keys", "encryption-off"), { force: true });
 }
 
+async function enableEncryptionInPlace() {
+  const wasOff = encryptionOff(runtime.dataDir);
+  noteEncryptionOn();
+  if (!wasOff) return;
+  const running = Boolean(runtime.proc) && runtime.exitCode === null;
+  if (running) await runtime.stop();
+  await sealBooks();
+  wizard.note(running
+    ? "Encryption is on. The books were encrypted on disk, then opened again."
+    : "Encryption is on. Books that were stored in the clear are now encrypted.");
+  if (running && wizard.session.stage === "done") {
+    await openBooks();
+    runtime.start();
+  }
+}
+
 async function sealBooks() {
   if (!runtime.dataDir || encryptionIsOff()) return;
   const tool = keyTool();
@@ -740,7 +756,7 @@ ipcMain.handle("setup-login", async (_event, form) => {
     return snapshot();
   }
   if (password.length < 8) {
-    showLogin("Use at least 8 characters. This is the password for your books, not for this computer.");
+    showLogin("Use at least 8 characters. This is the ERPNext administrator password, not your computer's password and not the encryption password.");
     return snapshot();
   }
   if (password !== confirm) {
@@ -753,14 +769,14 @@ ipcMain.handle("setup-login", async (_event, form) => {
     wizard.session.error = "";
     wizard.session.screen = "progress";
     wizard.session.step = "setup";
-    wizard.note(`Creating the books login for ${email}. This password stays on this computer.`);
+    wizard.note(`Creating the ERPNext login for ${email}. This is the administrator account for ERPNext. It stays on this computer.`);
     if (!runtime.proc || runtime.exited()) {
       await openBooks();
       runtime.start();
     }
     broadcast();
     await runtime.setup({ fullName, email, password });
-    wizard.note("The books login was created on this computer.");
+    wizard.note("The ERPNext login was created on this computer.");
     wizard.session.screen = "done";
     wizard.session.step = "setup";
     return snapshot();
@@ -798,7 +814,7 @@ ipcMain.handle("setup-unprotected", async () => {
   const folder = path.join(runtime.dataDir, "keys");
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, "encryption-off"), "The books on this computer are not encrypted.\n");
-  wizard.note("Encryption is off. The books stay unencrypted on this computer. Cloud sync will ask for encryption before it starts.");
+  wizard.note("Continuing without encryption. It can be turned on later from Security settings.");
   const existing = siteAlreadyCreated(runtime.dataDir);
   if (existing) {
     wizard.session.stage = "done";
@@ -831,7 +847,7 @@ ipcMain.handle("setup-protected", async () => {
   wizard.session.step = "setup";
   wizard.note(existing
     ? "These books already exist. They will be encrypted whenever MySecureERP is closed. Opening them."
-    : "Encryption is set. Next is the login you use inside the books. It is not the encryption passphrase.");
+    : "Encryption is set. Next is the ERPNext login. It is the administrator account for ERPNext, and it is separate from the encryption password.");
   try {
     const folder = path.join(runtime.dataDir, "backups");
     fs.mkdirSync(folder, { recursive: true });
@@ -996,14 +1012,14 @@ ipcMain.handle("security-probe", () => keyTool().probe());
 ipcMain.handle("security-slots", () => keyTool().slots());
 ipcMain.handle("security-passphrase", async (_event, password) => {
   const result = await keyTool().enrollPassphrase(password);
-  noteEncryptionOn();
+  await enableEncryptionInPlace();
   return result;
 });
 ipcMain.handle("security-phrase-pending", () => keyTool().phrasePending());
 ipcMain.handle("security-phrase-start", () => keyTool().phraseStart());
 ipcMain.handle("security-phrase-confirm", async (_event, answers) => {
   const result = await keyTool().phraseConfirm(answers || {});
-  noteEncryptionOn();
+  await enableEncryptionInPlace();
   return result;
 });
 ipcMain.handle("security-fido-pending", () => keyTool().fidoPending());
@@ -1011,17 +1027,17 @@ ipcMain.handle("security-fido-hold", (_event, body) => keyTool().holdFido("Secur
 ipcMain.handle("security-fido-hold-soft", () => keyTool().holdSoftFido("Security key"));
 ipcMain.handle("security-fido-commit", async (_event, body) => {
   const result = await keyTool().commitFido(body && body.password);
-  noteEncryptionOn();
+  await enableEncryptionInPlace();
   return result;
 });
 ipcMain.handle("security-fido", async (_event, body) => {
   const result = await keyTool().enrollFido(body && body.label, body && body.pin, body && body.password);
-  noteEncryptionOn();
+  await enableEncryptionInPlace();
   return result;
 });
 ipcMain.handle("security-soft-key", async (_event, body) => {
   const result = await keyTool().enrollSoftFido(body && body.label, body && body.password);
-  noteEncryptionOn();
+  await enableEncryptionInPlace();
   return result;
 });
 ipcMain.handle("security-remove", (_event, body) => keyTool().removeSlot(body && body.id, Boolean(body && body.rotate)));

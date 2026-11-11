@@ -55,7 +55,7 @@
     <section id="setup-protect" class="card wide" hidden>
       <p class="eyebrow">Protect your books</p>
       <h1 id="protect-title">Encryption</h1>
-      <p id="protect-lead" class="lede">This is separate from the login you will use inside the books. Pick one.</p>
+      <p id="protect-lead" class="lede">This is separate from the ERPNext login. Pick one.</p>
       <div id="protect-choose">
         <div class="choices">
           <label class="choice">
@@ -66,7 +66,7 @@
           <label class="choice">
             <input type="radio" name="encrypt" id="encrypt-password" value="password" checked />
             <strong>Password</strong>
-            <span>Unlock the books by typing a passphrase. It is not the login inside the books, and it is not your computer's password.</span>
+            <span>Unlock the books by typing a passphrase. It is not the ERPNext login, and it is not your computer's password.</span>
           </label>
           <label class="choice choice-key">
             <input type="radio" name="encrypt" id="encrypt-key" value="key" />
@@ -82,8 +82,7 @@
             </svg>
           </label>
         </div>
-        <p id="protect-none-warning" class="warning" hidden>The books are stored unencrypted on this computer. Cloud sync (mode 2) will require encryption to be turned on.</p>
-        <p class="fine">Passwords and security keys can be added or removed later, after setup.</p>
+        <p class="fine">Passwords and security keys can be added or removed later, after setup. Encryption can be turned on later from Security settings.</p>
       </div>
       <div id="protect-password-page" hidden>
         <label>Encryption passphrase <input id="protect-pass" type="password" autocomplete="new-password" minlength="8" /></label>
@@ -102,7 +101,7 @@
         <p id="protect-key-note" class="fine"></p>
         <div id="protect-pin" hidden>
           <label>Security key PIN <input id="protect-pin-value" type="password" autocomplete="off" /></label>
-          <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the books login.</p>
+          <p class="fine">This is the PIN of the key itself. It is not your computer's password, and it is not the ERPNext login.</p>
         </div>
       </div>
       <div id="protect-words-page" hidden>
@@ -119,8 +118,8 @@
     </section>
     <form id="setup-login" class="card wide" hidden>
       <p class="eyebrow">MySecureERP</p>
-      <h1>Create your MySecureERP login</h1>
-      <p class="lede">This is the password you will use to sign in to your books. It is stored only on this computer. It is not your computer's password.</p>
+      <h1>Create your ERPNext login</h1>
+      <p class="lede">This is the administrator account you'll use to sign in to ERPNext. It's separate from your encryption password.</p>
       <label>Your name <input id="login-name" autocomplete="name" value="Administrator" required /></label>
       <label>Email address <input id="login-email" type="email" autocomplete="username" value="admin@localhost" required /></label>
       <label>Password <input id="login-password" type="password" autocomplete="new-password" minlength="8" required /></label>
@@ -128,7 +127,7 @@
       <label>Confirm password <input id="login-confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
       <p id="setup-login-error" class="form-error" hidden></p>
       <div class="row">
-        <button id="setup-login-submit" type="submit">Create login</button>
+        <button id="setup-login-submit" type="submit">Create ERPNext login</button>
       </div>
     </form>
     <form id="setup-recovery" class="card wide" hidden>
@@ -145,7 +144,7 @@
     <section id="setup-done" class="card wide" hidden>
       <p class="eyebrow">MySecureERP</p>
       <h1>Your books are on this computer</h1>
-      <p class="lede">ERPNext was downloaded from Frappe's official source and checked before it was unpacked. Your login stays on this computer.</p>
+      <p class="lede">ERPNext was downloaded from Frappe's official source and checked before it was unpacked. Your ERPNext login stays on this computer.</p>
       <div class="row">
         <button id="setup-open" type="button">Open my books</button>
       </div>
