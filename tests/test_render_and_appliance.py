@@ -97,6 +97,47 @@ class ApplianceTests(unittest.TestCase):
         self.assertEqual(appliance.migration_action(True, "a|b|c", "a|b|c"), "none")
         self.assertEqual(appliance.migration_action(True, "old", "a|b|c"), "migrate")
 
+    def test_new_site_writes_apps_txt_before_bench(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            sites = data / "sites"
+            bench = data / "bench"
+            (bench / "apps" / "frappe").mkdir(parents=True)
+            (bench / "apps" / "erpnext").mkdir()
+            (data / "secrets").mkdir()
+            (data / "secrets" / "mariadb-root-password").write_text("secret\n")
+            sites.mkdir()
+            (sites / "common_site_config.json").write_text('{"db_port": 18422}\n')
+            (data / "setup-request.json").write_text(json.dumps({
+                "fullName": "Administrator",
+                "email": "admin@localhost",
+                "password": "correct-horse",
+            }))
+            edition = data / "edition.json"
+            edition.write_text(json.dumps({"site": {"name": "frontend"}}))
+            seen = {}
+
+            def fake_run(cmd, log_path, **kwargs):
+                seen["apps"] = (sites / "apps.txt").read_text().split()
+                seen["cmd"] = cmd[0]
+                raise RuntimeError("stop-after-bench")
+
+            original_run = appliance.run_cmd
+            original_bench = appliance.BENCH
+            original_sql = appliance.mariadb_exec
+            appliance.run_cmd = fake_run
+            appliance.BENCH = bench
+            appliance.mariadb_exec = lambda *_args, **_kwargs: None
+            try:
+                with self.assertRaisesRegex(RuntimeError, "stop-after-bench"):
+                    appliance.run_setup(data, sites, edition)
+            finally:
+                appliance.run_cmd = original_run
+                appliance.BENCH = original_bench
+                appliance.mariadb_exec = original_sql
+        self.assertEqual(seen["cmd"], "bench")
+        self.assertEqual(seen["apps"], ["frappe", "erpnext"])
+
     def test_prune_keeps_newest_groups(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

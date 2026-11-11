@@ -687,6 +687,8 @@ async function runInstall(dir) {
   wizard.note(`Using data folder ${dir}`);
   wizard.note("No admin rights needed. This install does not use sudo.");
   if (runtime.available()) {
+    wizard.session.step = "install";
+    wizard.install();
     wizard.session.step = "setup";
     wizard.session.screen = "protect";
     wizard.note("The ERPNext runtime is already on this computer. Choose how to protect your books. This is separate from the login you will use inside the books.");
@@ -797,8 +799,8 @@ ipcMain.handle("setup-login", async (_event, form) => {
   const email = String((form && form.email) || "").trim() || "admin@localhost";
   const password = String((form && form.password) || "");
   const confirm = String((form && form.confirm) || "");
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
-    showLogin("Enter an email address, such as admin@localhost.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showLogin("Enter an email address with a domain, such as admin@example.com. ERPNext does not accept admin@localhost.");
     return snapshot();
   }
   if (password.length < 8) {

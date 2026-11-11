@@ -21,8 +21,8 @@
       </div>
       <p id="setup-welcome-error" class="form-error" hidden></p>
       <div class="row">
-        <button id="setup-continue" type="button">Continue</button>
         <button id="setup-change" type="button" class="link">Change location</button>
+        <button id="setup-continue" type="button">Continue</button>
       </div>
       <p class="fine">ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. MySecureERP is an independent product and is not affiliated with or endorsed by Frappe.</p>
     </section>
@@ -102,9 +102,9 @@
       </div>
       <p id="setup-protect-error" class="form-error" hidden></p>
       <div class="row">
+        <button id="protect-skip" type="button" class="ghost" hidden>Continue without a password</button>
         <button id="protect-back" type="button" class="ghost" hidden>Back</button>
         <button id="protect-next" type="button">Continue</button>
-        <button id="protect-skip" type="button" class="ghost" hidden>Continue without a password</button>
       </div>
     </section>
     <form id="setup-login" class="card wide" hidden>
@@ -112,7 +112,7 @@
       <h1>Create your ERPNext login</h1>
       <p class="lede">This is the administrator account you'll use to sign in to ERPNext. It's separate from your encryption password.</p>
       <label>Your name <input id="login-name" name="mse-login-name" autocomplete="off" value="Administrator" required /></label>
-      <label>Email address <input id="login-email" name="mse-login-email" type="email" autocomplete="off" value="admin@localhost" required /></label>
+      <label>Email address <input id="login-email" name="mse-login-email" type="email" autocomplete="off" value="admin@example.com" required /></label>
       <label>Password <input id="login-password" name="mse-login-password" type="password" autocomplete="off" minlength="8" required /></label>
       <p id="login-strength" class="fine">Use at least 8 characters.</p>
       <label>Confirm password <input id="login-confirm" name="mse-login-confirm" type="password" autocomplete="off" minlength="8" required /></label>
@@ -228,7 +228,7 @@
         <label>Password <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
         <label>Confirm password <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required /></label>
         <p id="form-error" class="form-error" hidden></p>
-        <div class="row">
+        <div class="row wizard-actions">
           <button id="setup-back" type="button" class="ghost">Back</button>
           <button id="create" type="submit">Next</button>
         </div>

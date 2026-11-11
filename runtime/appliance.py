@@ -110,7 +110,15 @@ def run_cmd(
             stderr=subprocess.STDOUT,
         )
     if completed.returncode != 0:
-        raise RuntimeError(f"Command failed ({completed.returncode}): {display}. See {log_path}")
+        detail = ""
+        try:
+            lines = [line.strip() for line in log_path.read_text(errors="replace").splitlines() if line.strip()]
+            detail = lines[-1][:300] if lines else ""
+        except OSError:
+            detail = ""
+        if detail:
+            detail = f" {detail}."
+        raise RuntimeError(f"Command failed ({completed.returncode}): {display}.{detail} See {log_path}")
 
 
 def sql_quote(value: str) -> str:
@@ -301,6 +309,7 @@ print("administrator-updated")
     run_cmd(
         [str(BENCH / "env" / "bin" / "python"), "-c", script],
         log_path,
+        redacted=True,
         extra_env=env,
         cwd=sites,
     )
@@ -357,6 +366,9 @@ def run_setup(data: Path, sites: Path, edition_path: Path) -> None:
         db_port = str(common.get("db_port") or "")
         if not db_port:
             raise RuntimeError("MariaDB port is not configured")
+        prepare_sites(data, sites)
+        if not (sites / "apps.txt").is_file():
+            raise RuntimeError("sites/apps.txt was not written. bench cannot see the installed apps.")
         cleanup_partial_site(data, sites, site)
         log_path = data / "logs" / "setup.log"
         run_cmd(

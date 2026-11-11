@@ -295,7 +295,16 @@ case "$CMD" in
   daemon)
     run_daemon
     ;;
-  setup|backup|migrate-if-needed|render|prepare-sites|seed-backup)
+  setup)
+    load_env
+    py prepare-sites
+    if ! wait_for_mariadb; then
+      log "MariaDB did not accept connections before site setup"
+      exit 1
+    fi
+    py setup
+    ;;
+  backup|migrate-if-needed|render|prepare-sites|seed-backup)
     load_env
     py "$CMD"
     ;;

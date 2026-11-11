@@ -74,7 +74,7 @@ function renderActivity(root, model, handlers) {
 }
 
 function rowButtons(handlers, back, nextLabel, onNext) {
-  const row = el("div", "row");
+  const row = el("div", "row wizard-actions");
   if (back) {
     const button = el("button", "ghost", "Back");
     button.type = "button";
@@ -213,7 +213,7 @@ function renderAdmin(root, model, handlers) {
     form.appendChild(label);
   });
   form.appendChild(el("p", "fine", "ERPNext will then ask for the company and chart of accounts. Choose United Kingdom."));
-  const row = el("div", "row");
+  const row = el("div", "row wizard-actions");
   const back = el("button", "ghost", "Back");
   back.type = "button";
   back.addEventListener("click", () => handlers.stage("install"));

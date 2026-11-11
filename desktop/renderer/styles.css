@@ -208,7 +208,16 @@ button.link:hover { background: transparent; color: var(--copper); }
 .setup-steps li.is-active { color: var(--copper-deep); }
 .setup-steps li.is-done { color: #1f7a45; }
 .setup-steps li.is-done::before { content: "✓ "; }
-#setup-log-panel { width: min(640px, 100%); flex: 0 0 auto; }
+#setup-screen > .card > .row,
+#setup-screen > form.card > .row,
+.wizard-actions { justify-content: flex-end; }
+#setup-log-panel {
+  width: calc(100% + 32px);
+  margin-left: -16px;
+  margin-right: -16px;
+  align-self: stretch;
+  flex: 0 0 auto;
+}
 .setup-log-head {
   display: flex;
   justify-content: space-between;
@@ -238,6 +247,7 @@ body.log-expanded #setup-log-panel {
   position: fixed;
   inset: 0;
   z-index: 80;
+  width: 100%;
   margin: 0;
   padding: 16px;
   width: 100vw;

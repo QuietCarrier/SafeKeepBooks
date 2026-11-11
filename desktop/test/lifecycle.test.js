@@ -98,6 +98,29 @@ test("a downloaded runtime without a site is not a finished install", () => {
   assert.ok(removed.includes("keys"));
 });
 
+test("a failed database setup is discarded and is not a finished install", () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, "sites"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sites", "apps.txt"), "frappe\nerpnext\n");
+  fs.writeFileSync(path.join(dir, "sites", "common_site_config.json"), "{}");
+  fs.symlinkSync("/opt/logicethos/assets", path.join(dir, "sites", "assets"));
+  fs.mkdirSync(path.join(dir, "mariadb"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "setup-failed"), "apps.txt Not Found\n");
+  fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ phase: "error" }));
+  fs.mkdirSync(path.join(dir, "setup-staging", "keys"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "setup-staging", "keys", "encryption-off"), "off\n");
+  fs.mkdirSync(path.join(dir, "runtime", "erpnext"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "runtime", "erpnext", "keep"), "image");
+  assert.equal(installIsComplete(dir), false);
+  const removed = discardUncommittedSetup(dir);
+  assert.equal(fs.existsSync(path.join(dir, "sites")), false);
+  assert.equal(fs.existsSync(path.join(dir, "setup-failed")), false);
+  assert.equal(fs.existsSync(path.join(dir, "setup-staging")), false);
+  assert.equal(fs.existsSync(path.join(dir, "mariadb")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "runtime", "erpnext", "keep"), "utf8"), "image");
+  assert.ok(removed.includes("setup-failed"));
+});
+
 test("a finished site is left untouched", () => {
   const dir = tempDir();
   fs.mkdirSync(path.join(dir, "sites", "frontend"), { recursive: true });

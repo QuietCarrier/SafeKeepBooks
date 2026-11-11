@@ -106,6 +106,17 @@ printf '127.0.0.1 localhost mysecureerp\n::1 localhost\n' > "$DATA/hosts"
 # already started by the daemon. Starting them again locks the same data
 # directory, and this script's exit then kills whichever server won the lock.
 if [[ "$CMD" == "exec" ]]; then
+  # bench new-site looks for ./apps.txt inside the sites directory. The daemon
+  # writes that file only after MariaDB is up, and setup used to start first.
+  if [[ "${1:-}" == "setup" ]]; then
+    enter_erp /opt/logicethos/entrypoint.sh prepare-sites
+    for _ in $(seq 1 120); do
+      if [[ -f "$DATA/secrets/client.cnf" ]] && enter "$MARIA_ROOT" mariadb-admin --defaults-extra-file=/data/secrets/client.cnf ping >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+  fi
   enter_erp /opt/logicethos/entrypoint.sh "$@"
   exit $?
 fi
