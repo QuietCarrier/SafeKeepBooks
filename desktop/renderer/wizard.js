@@ -262,7 +262,7 @@ function renderRecovery(root, model, handlers) {
 
 function renderDone(root, model) {
   const product = (model && model.productName) || "MySecureERP";
-  root.appendChild(el("h1", "", "The books are on this computer"));
+  root.appendChild(el("h1", "", "Installation Complete"));
   root.appendChild(el("p", "lede", `${product}, built on ERPNext, installed ERPNext from Frappe's official sources. The status line shows the last backup, cloud sync, and whether the recovery key is confirmed.`));
   root.appendChild(el("p", "fine", `ERPNext and Frappe are trademarks of Frappe Technologies Pvt. Ltd. ${product} is an independent product and is not affiliated with or endorsed by Frappe.`));
 }
